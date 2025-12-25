@@ -7,8 +7,21 @@
   </head>
   <body>
     <script type="module">
-      import { test } from '../dist/myvue.js'
-      test({})
+      import { reactive } from '../dist/myvue.js'
+
+      const data = {
+        count: 1,
+      }
+
+      const dataReactive1 = reactive(data)
+      const dataReactive2 = reactive(data)
+      const dataReactive3 = reactive(dataReactive1)
+
+      console.log('dataReactive1 === dataReactive2: ', dataReactive1 === dataReactive2)
+      console.log('dataReactive1 === dataReactive3: ', dataReactive1 === dataReactive3)
+
+      // console.log(data.count)
+      // console.log(data.count)
     </script>
   </body>
 </html>

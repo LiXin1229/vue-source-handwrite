@@ -13,7 +13,6 @@ const format = args.f ?? 'esm'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
-// console.log(__filename, __dirname)
 
 const entry = resolve(__dirname, `../packages/${target}/index.ts`)
 const pkg = require(`../packages/${target}/package.json`)

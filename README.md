@@ -36,7 +36,7 @@ study-vue/
 
 ## 调试 Vue3 源码
 
-**/vue3/debug/reactive.html**
+### **/vue3/debug/reactive.html**
 
 ```html
 <!DOCTYPE html>
@@ -63,17 +63,13 @@ study-vue/
 
 ```
 
-
-
-**终端**
+### **终端**
 
 ```
 npx serve -l 5173
 ```
 
-
-
-**launch.json**
+### **launch.json**
 
 ```
 {
@@ -98,9 +94,80 @@ npx serve -l 5173
 
 ```
 
+### **开始调试**
+
+![](./resource/img01.png)
 
 
 
+## 构建 myvue
+
+### 安装依赖
+
+```
+pnpm install typescript minimist esbuild -Dw
+```
+
+### package.json
+
+```
+{
+    // ...
+    "type": "module",
+    "scripts": {
+      "dev": "node scripts/dev.js myvue -f esm"
+    },
+    // ...
+}
+```
+
+### scripts/dev.js
+
+```js
+// 打包 packages 下的模块
+import esbuild from 'esbuild'
+import minimist from "minimist"
+import { resolve, dirname } from 'path'
+import { fileURLToPath } from 'url'
+import { createRequire } from 'module'
+const require = createRequire(import.meta.url)
+
+const args = minimist(process.argv.slice(2))
+
+const target = args._[0] ?? ''
+const format = args.f ?? 'esm'
+
+const __filename = fileURLToPath(import.meta.url)
+const __dirname = dirname(__filename)
+
+const entry = resolve(__dirname, `../packages/${target}/index.ts`)
+const pkg = require(`../packages/${target}/package.json`)
+
+esbuild
+	.context({
+		entryPoints: [entry],
+		outfile: resolve(
+			// 输出的文件
+			__dirname,
+			`../packages/${target}/dist/${target}.js`
+		),
+		bundle: true, // 全部打包
+		sourcemap: true, // sourcemap源码映射
+		format, // 打包格式 esm , cjs, iife
+		globalName: pkg.buildOptions?.name, // 全局名配置
+		platform: 'browser' // 平台
+	})
+	.then((ctx) => {
+		console.log('watching~~~');
+		return ctx.watch(); // 监控文件变化
+	})
+```
+
+### 运行
+
+```
+pnpm run dev
+```
 
 
 
