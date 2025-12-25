@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Document</title>
+    <!-- 已经打包好 vue，直接引入，通过 source map 可定位到 ts 源码 -->
+    <script src="../core-3.4.23/packages/vue/dist/vue.global.js"></script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script>
+      const { createApp, reactive } = Vue
+
+      const data = reactive({})
+
+      createApp().mount('#app')
+    </script>
+  </body>
+</html>

@@ -1,0 +1,19 @@
+{
+  "name": "study-vue",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.js myvue -f esm"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "packageManager": "pnpm@10.26.1",
+  "devDependencies": {
+    "esbuild": "^0.27.2",
+    "minimist": "^1.2.8",
+    "typescript": "^5.9.3"
+  }
+}

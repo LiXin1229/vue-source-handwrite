@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../shared/src/general.ts", "../reactivity/src/reactive.ts"],
+  "sourcesContent": ["export const isObject = (val: unknown): val is Record<any, any> =>\r\n  val !== null && typeof val === 'object'\r\n", "import { isObject } from '@myvue/shared'\r\n\r\nexport const test = () => isObject({})\r\n"],
+  "mappings": ";AAAO,IAAM,WAAW,CAAC,QACvB,QAAQ,QAAQ,OAAO,QAAQ;;;ACC1B,IAAM,OAAO,MAAM,SAAS,CAAC,CAAC;",
+  "names": []
+}
