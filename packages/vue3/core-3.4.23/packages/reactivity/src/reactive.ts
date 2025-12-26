@@ -28,10 +28,11 @@ export const shallowReactiveMap = new WeakMap<Target, any>()
 export const readonlyMap = new WeakMap<Target, any>()
 export const shallowReadonlyMap = new WeakMap<Target, any>()
 
+// 响应式对象类别
 enum TargetType {
   INVALID = 0,
-  COMMON = 1,
-  COLLECTION = 2,
+  COMMON = 1, // Object 或 Array
+  COLLECTION = 2, // Map 、 Set 、 WeakMap 、 WeakSet
 }
 
 function targetTypeMap(rawType: string) {
@@ -49,6 +50,7 @@ function targetTypeMap(rawType: string) {
   }
 }
 
+// 将原始对象类型映射到适当的响应式类别
 function getTargetType(value: Target) {
   return value[ReactiveFlags.SKIP] || !Object.isExtensible(value)
     ? TargetType.INVALID
@@ -252,7 +254,8 @@ function createReactiveObject(
     }
     return target
   }
-  // target is already a Proxy, return it.
+
+  // 判断该 target 是否是 reactive 对象 (通过 get target的[IS_REACTIVE]属性判断)
   // exception: calling readonly() on a reactive object
   if (
     target[ReactiveFlags.RAW] &&
@@ -260,21 +263,26 @@ function createReactiveObject(
   ) {
     return target
   }
-  // target already has corresponding Proxy
+
+  // 判断该 target 是否已经被 reactive 包装 (通过 reactiveMap 判断)
   const existingProxy = proxyMap.get(target)
   if (existingProxy) {
     return existingProxy
   }
+
   // only specific value types can be observed.
-  const targetType = getTargetType(target)
+  const targetType = getTargetType(target) // 1: Object, Array  2: Map, Set 等
   if (targetType === TargetType.INVALID) {
+    // 0: TargetType.INVALID
     return target
   }
+
   const proxy = new Proxy(
     target,
     targetType === TargetType.COLLECTION ? collectionHandlers : baseHandlers,
   )
   proxyMap.set(target, proxy)
+
   return proxy
 }
 

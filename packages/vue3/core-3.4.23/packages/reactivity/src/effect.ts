@@ -26,45 +26,48 @@ export type DebuggerEventExtraInfo = {
 export let activeEffect: ReactiveEffect | undefined
 
 export class ReactiveEffect<T = any> {
+  // 表示该 effect 是否处于激活状态
   active = true
+
+  // 当前 effect 所依赖的所有 Dep
   deps: Dep[] = []
 
   /**
    * Can be attached after creation
    * @internal
    */
-  computed?: ComputedRefImpl<T>
+  computed?: ComputedRefImpl<T> // 如果这个 effect 是由 computed() 创建的，则指向对应的 ComputedRefImpl 实例
+
   /**
    * @internal
    */
-  allowRecurse?: boolean
+  allowRecurse?: boolean // 是否允许 effect 在自身执行过程中再次被触发
 
+  // 调试/开发工具钩子
   onStop?: () => void
-  // dev only
   onTrack?: (event: DebuggerEvent) => void
-  // dev only
   onTrigger?: (event: DebuggerEvent) => void
 
   /**
    * @internal
    */
-  _dirtyLevel = DirtyLevels.Dirty
+  _dirtyLevel = DirtyLevels.Dirty // 表示 effect 的“脏状态”，用于 computed 的懒更新优化
   /**
    * @internal
    */
-  _trackId = 0
+  _trackId = 0 // 每次 track 阶段递增，确保 dep 只被收集一次: 用于配合 trackOpBit 优化（位运算标记），避免重复收集同一个 dep
   /**
    * @internal
    */
-  _runnings = 0
+  _runnings = 0 // 记录 effect 当前嵌套执行的层数（用于检测递归）
   /**
    * @internal
    */
-  _shouldSchedule = false
+  _shouldSchedule = false // 标记该 effect 是否需要被调度器（scheduler）调度
   /**
    * @internal
    */
-  _depsLength = 0
+  _depsLength = 0 // 当前 deps 数组的有效长度
 
   constructor(
     public fn: () => T,
@@ -72,9 +75,10 @@ export class ReactiveEffect<T = any> {
     public scheduler?: EffectScheduler,
     scope?: EffectScope,
   ) {
-    recordEffectScope(this, scope)
+    recordEffectScope(this, scope) // 将 effect 注册到 scope 中，便于统一 stop
   }
 
+  // computed 的核心优化: 脏值检查
   public get dirty() {
     if (
       this._dirtyLevel === DirtyLevels.MaybeDirty_ComputedSideEffect ||
@@ -103,6 +107,7 @@ export class ReactiveEffect<T = any> {
     this._dirtyLevel = v ? DirtyLevels.Dirty : DirtyLevels.NotDirty
   }
 
+  // 调用该副作用函数
   run() {
     this._dirtyLevel = DirtyLevels.NotDirty
     if (!this.active) {
@@ -124,6 +129,7 @@ export class ReactiveEffect<T = any> {
     }
   }
 
+  // 停止 effect
   stop() {
     if (this.active) {
       preCleanupEffect(this)

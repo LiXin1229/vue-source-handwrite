@@ -1,4 +1,6 @@
 import { ReactiveFlags } from './constants'
+import { activeEffect } from './effect'
+import { track, trigger } from './dep'
 import { Target } from './reactive'
 
 class BaseReactiveHandler implements ProxyHandler<Target> {
@@ -10,11 +12,28 @@ class BaseReactiveHandler implements ProxyHandler<Target> {
 
     const res = Reflect.get(target, key, receiver)
     console.log(`[reactive] get(${key.toString()}) => ${res}`)
+    // console.log('[effect] activeEffect: ', activeEffect?.fn.name)
+
+    // 收集依赖
+    if (activeEffect) {
+      track(target, key)
+    }
 
     return res
   }
 }
 
-class MutableReactiveHandler extends BaseReactiveHandler {}
+class MutableReactiveHandler extends BaseReactiveHandler {
+  set(target: Target, key: string | symbol, value: any, receiver: Target) {
+    const oldVal = target[key]
+    const res = Reflect.set(target, key, value, receiver)
+
+    // 设置新值触发更新
+    if (value !== oldVal) {
+      trigger(target, key, value, target[key])
+    }
+    return res
+  }
+}
 
 export const mutableHandlers = new MutableReactiveHandler()

@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "module": "dist/reactivity.esm-bundler.js",
   "unpkg": "dist/reactivity.global.js",
+  "type": "module",
   "buildOptions": {
     "name": "MyVue",
     "formats": [

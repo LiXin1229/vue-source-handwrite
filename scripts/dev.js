@@ -1,6 +1,6 @@
 // 打包 packages 下的模块
 import esbuild from 'esbuild'
-import minimist from "minimist"
+import minimist from 'minimist'
 import { resolve, dirname } from 'path'
 import { fileURLToPath } from 'url'
 import { createRequire } from 'module'
