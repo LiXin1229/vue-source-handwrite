@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Document</title>
+  </head>
+  <body>
+    <script type="module">
+      import { reactive, effect, targetMap } from '../dist/myvue.js'
+
+      console.log('--- 重新收集依赖时清理旧依赖 ---')
+
+      const state = reactive({
+        flag: true,
+        a: 'a',
+        b: 'b',
+        c: {
+          name: 'cc',
+        },
+      })
+
+      let count = 0
+
+      const runner = effect(
+        () => {
+          console.log(`-- 触发第 ${++count} 次 --`)
+          state.flag
+            ? console.log(state.a + state.b + state.c.name)
+            : console.log(state.a + state.b)
+
+          // state.a = Math.random().toString() // 测试防止循环触发 trigger
+        },
+        {
+          scheduler: () => {
+            console.log('[依赖更新] 触发自定义 scheduler')
+            runner()
+          },
+        }
+      )
+
+      setTimeout(() => {
+        // state.flag = false
+
+        console.log('--- 深度代理 ---')
+        state.c.name = 'CC'
+      }, 1000)
+    </script>
+  </body>
+</html>

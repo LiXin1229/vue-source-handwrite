@@ -1,7 +1,8 @@
 import { ReactiveFlags } from './constants'
 import { activeEffect } from './effect'
 import { track, trigger } from './dep'
-import { Target } from './reactive'
+import { reactive, Target } from './reactive'
+import { isObject } from '@myvue/shared'
 
 class BaseReactiveHandler implements ProxyHandler<Target> {
   get(target: Target, key: string | symbol, receiver: any) {
@@ -17,6 +18,11 @@ class BaseReactiveHandler implements ProxyHandler<Target> {
     // 收集依赖
     if (activeEffect) {
       track(target, key)
+    }
+
+    // 递归实现深度 reactive
+    if (isObject(res)) {
+      return reactive(res)
     }
 
     return res

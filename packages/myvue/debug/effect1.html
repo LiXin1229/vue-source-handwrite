@@ -64,8 +64,7 @@
         state.flag ? console.log(state.left + state.left + state.left) : console.log(state.right)
         // state.flag ? console.log(state.left) : console.log(state.right)
       })
-
-      console.log('targetMap: ', targetMap)
+      // console.log('targetMap: ', targetMap)
 
       setTimeout(() => {
         state.flag = false
@@ -74,7 +73,16 @@
         // setTimeout(() => {
         //   state.left = 'LEFT'
         // }, 2000)
-      }, 2000)
+
+        // console.log('state.flag=false 后的 [targetMap]: ', targetMap)
+      }, 1000)
+
+      console.log('--- 重新收集依赖时清理旧依赖 ---')
+      effect(() => {
+        console.log(`-- 触发第 ${++count} 次 --`)
+        state.flag ? console.log(state.left + state.left + state.left) : console.log(state.right)
+        // state.flag ? console.log(state.left) : console.log(state.right)
+      })
     </script>
   </body>
 </html>

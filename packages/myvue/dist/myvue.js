@@ -1,35 +1,6 @@
 // packages/myvue/shared/src/general.ts
 var isObject = (val) => val !== null && typeof val === "object";
 
-// packages/myvue/reactivity/src/effect.ts
-var activeEffect;
-var ReactiveEffect = class {
-  // 当前 deps 数组的有效长度
-  constructor(fn) {
-    this.fn = fn;
-    this.active = true;
-    // 表示该 effect 是否处于激活状态
-    this.deps = [];
-    // 当前 effect 所依赖的所有 Dep
-    this._trackId = 0;
-    // 每次 track 阶段递增，确保 dep 只被收集一次: 用于配合 trackOpBit 优化（位运算标记），避免重复收集同一个 dep
-    this._depsLength = 0;
-  }
-  run() {
-    let lastEffect = activeEffect;
-    try {
-      activeEffect = this;
-      return this.fn();
-    } finally {
-      activeEffect = lastEffect;
-    }
-  }
-};
-function effect(fn) {
-  const effectFn = new ReactiveEffect(fn);
-  return effectFn.run();
-}
-
 // packages/myvue/reactivity/src/dep.ts
 var targetMap = /* @__PURE__ */ new WeakMap();
 var createDep = (cleanup, depName) => {
@@ -45,30 +16,106 @@ function track(target, key) {
   }
   let dep = depsMap.get(key);
   if (!dep) {
-    depsMap.set(key, dep = createDep(() => {
-    }, key));
+    depsMap.set(
+      key,
+      dep = createDep(() => {
+        depsMap.delete(key);
+      }, key)
+    );
   }
   trackEffect(activeEffect, dep);
 }
 function trackEffect(effect3, dep) {
+  if (dep.get(effect3) === effect3._trackId) return;
+  const oldDep = effect3.deps[effect3._depsLength];
+  if (oldDep !== dep) {
+    if (oldDep) {
+      cleanupDepEffect(oldDep, effect3);
+    }
+    effect3.deps[effect3._depsLength++] = dep;
+  } else {
+    effect3._depsLength++;
+  }
   dep.set(effect3, effect3._trackId);
-  effect3.deps[effect3._depsLength++] = dep;
 }
 function trigger(target, key, newVal, oldVal) {
   const depsMap = targetMap.get(target);
   if (depsMap) {
     const dep = depsMap.get(key);
     if (dep) {
-      triggerEffects(dep, newVal);
+      triggerEffects(dep);
     }
   }
 }
-function triggerEffects(dep, value) {
+function triggerEffects(dep) {
   for (const effect3 of dep.keys()) {
+    if (effect3._runnings !== 0) return;
     console.log(
       `triggerEffects: \u6240\u5C5E\u4F9D\u8D56[${dep.depName.toString()}] effect\u540D\u79F0[${effect3.fn.name || "\u7BAD\u5934\u51FD\u6570"}]`
     );
-    effect3.fn(value);
+    effect3.scheduler();
+  }
+}
+function cleanupDepEffect(dep, effect3) {
+  dep.delete(effect3);
+  if (dep.size === 0) {
+    dep.cleanup();
+  }
+}
+
+// packages/myvue/reactivity/src/effect.ts
+var activeEffect;
+var ReactiveEffect2 = class {
+  // 记录 effect 当前嵌套执行的层数（用于检测递归）
+  constructor(fn, scheduler) {
+    this.fn = fn;
+    this.scheduler = scheduler;
+    this.active = true;
+    // 表示该 effect 是否处于激活状态
+    this.deps = [];
+    // 当前 effect 所依赖的所有 Dep
+    this._trackId = 0;
+    // 每次 track 阶段递增，确保 dep 只被收集一次: 用于配合 trackOpBit 优化（位运算标记），避免重复收集同一个 dep
+    this._depsLength = 0;
+    // 当前 deps 数组的有效长度
+    this._runnings = 0;
+  }
+  run() {
+    let lastEffect = activeEffect;
+    try {
+      activeEffect = this;
+      preCleanEffect(this);
+      this._runnings++;
+      return this.fn();
+    } finally {
+      postCleanEffect(this);
+      activeEffect = lastEffect;
+      this._runnings--;
+    }
+  }
+};
+function effect2(fn, options) {
+  const _effect = new ReactiveEffect2(fn, () => {
+    _effect.run();
+  });
+  if (options) {
+    Object.assign(_effect, options);
+  }
+  _effect.run();
+  const runner = _effect.run.bind(_effect);
+  runner.effect = _effect;
+  return runner;
+}
+function preCleanEffect(effect3) {
+  effect3._depsLength = 0;
+  effect3._trackId++;
+}
+function postCleanEffect(effect3) {
+  if (effect3._depsLength < effect3.deps.length) {
+    for (let i = effect3._depsLength; i < effect3.deps.length; i++) {
+      cleanupDepEffect(effect3.deps[i], effect3);
+    }
+    effect3.deps.length = effect3._depsLength;
   }
 }
 
@@ -82,6 +129,9 @@ var BaseReactiveHandler = class {
     console.log(`[reactive] get(${key.toString()}) => ${res}`);
     if (activeEffect) {
       track(target, key);
+    }
+    if (isObject(res)) {
+      return reactive(res);
     }
     return res;
   }
@@ -115,11 +165,14 @@ function createReactiveObject(target, baseHandler) {
   return proxy;
 }
 export {
-  ReactiveEffect,
+  ReactiveEffect2 as ReactiveEffect,
   activeEffect,
+  cleanupDepEffect,
   createDep,
-  effect,
+  effect2 as effect,
   isObject,
+  postCleanEffect,
+  preCleanEffect,
   reactive,
   reactiveMap,
   targetMap,

@@ -39,7 +39,12 @@ export function track(target: Target, key: string | symbol) {
   let dep = depsMap.get(key)
 
   if (!dep) {
-    depsMap.set(key, (dep = createDep(() => {}, key))) // deps: { effect1, effect2 }
+    depsMap.set(
+      key,
+      (dep = createDep(() => {
+        depsMap.delete(key)
+      }, key))
+    ) // deps: { effect1, effect2 }
   }
 
   trackEffect(activeEffect, dep)
@@ -47,33 +52,58 @@ export function track(target: Target, key: string | symbol) {
 
 // 设置 targetMap 对应 depsMap 依赖的回调
 export function trackEffect(effect: ReactiveEffect, dep: Dep) {
-  dep.set(effect, effect._trackId)
+  if (dep.get(effect) === effect._trackId) return // 如果是同一轮 effect 触发则只会收集第一次出现的依赖 （比如 state.left + state.left 只会收集第一个）
 
-  // ReactiveEffect 中也记录关联它的依赖
-  effect.deps[effect._depsLength++] = dep
+  const oldDep = effect.deps[effect._depsLength]
+
+  if (oldDep !== dep) {
+    if (oldDep) {
+      // 清理上次被收集但这次没有被收集的依赖
+      cleanupDepEffect(oldDep, effect)
+    }
+    // ReactiveEffect 中记录关联它的依赖
+    effect.deps[effect._depsLength++] = dep
+  } else {
+    // 上次被收集 这次也需要收集，不需要再次添加到effect的deps中
+    effect._depsLength++
+  }
+
+  dep.set(effect, effect._trackId)
 }
 
 // 触发依赖
-export function trigger(target: Target, key: string | symbol, newVal: any, oldVal: any) {
+export function trigger(target: Target, key: string | symbol, newVal: unknown, oldVal: unknown) {
   const depsMap = targetMap.get(target)
 
   if (depsMap) {
     const dep = depsMap.get(key)
 
     if (dep) {
-      triggerEffects(dep, newVal)
+      triggerEffects(dep)
     }
   }
 }
 
 // 触发依赖的副作用函数
-export function triggerEffects(dep: Dep, value: any) {
+export function triggerEffects(dep: Dep) {
   for (const effect of dep.keys()) {
+    if (effect._runnings !== 0) return // effect 回调正在执行时不再触发 trigger
+
     console.log(
       `triggerEffects: 所属依赖[${dep.depName.toString()}] effect名称[${
         effect.fn.name || '箭头函数'
       }]`
     )
-    effect.fn(value)
+    effect.scheduler()
+  }
+}
+
+// 清理 dep 对应的 effect
+export function cleanupDepEffect(dep: Dep, effect: ReactiveEffect) {
+  dep.delete(effect)
+
+  if (dep.size === 0) {
+    // 该依赖已经没有关联的 effect 了，则清理 targetMap 的该 target 对应的 DepsMap 下的 dep 集合 (depsMap.delete(key))
+    dep.cleanup()
   }
 }
