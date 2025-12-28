@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Document</title>
+  </head>
+  <body>
+    <script type="module">
+      import { reactive, effect, targetMap } from '../dist/reactivity-demo.js'
+
+      console.log('--- 重新收集依赖时清理旧依赖 ---')
+
+      const state = reactive({
+        flag: true,
+        a: 'a',
+        b: 'b',
+        c: 'c',
+      })
+
+      let count = 0
+
+      effect(() => {
+        console.log(`-- 触发第 ${++count} 次 --`)
+        state.flag ? state.a + state.b + state.c : state.c + state.b
+
+        // state.a = Math.random().toString() // 测试防止循环触发 trigger
+      })
+
+      console.log(`--- (before) targetMap ---`)
+      console.log(targetMap)
+      state.flag = false
+      console.log(`--- (after) targetMap ---`)
+      console.log(targetMap)
+
+      // setTimeout(() => {
+      //   // state.flag = false
+
+      //   console.log('--- 深度代理 ---')
+      //   state.c.name = 'CC'
+      // }, 1000)
+    </script>
+  </body>
+</html>

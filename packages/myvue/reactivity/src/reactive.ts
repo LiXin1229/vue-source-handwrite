@@ -13,7 +13,8 @@ export interface Target {
 
 export const reactiveMap = new WeakMap<Target, any>()
 
-export const reactive = (target: object) => {
+export function reactive<T extends object>(target: T): any
+export function reactive(target: object) {
   return createReactiveObject(target, mutableHandlers)
 }
 
@@ -33,4 +34,8 @@ function createReactiveObject(target: Target, baseHandler: ProxyHandler<Target>)
   reactiveMap.set(target, proxy)
 
   return proxy
+}
+
+export const toReactive = <T>(value: T) => {
+  return isObject(value) ? reactive(value) : value
 }

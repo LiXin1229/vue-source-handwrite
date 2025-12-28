@@ -1,4 +1,4 @@
-import { activeEffect, effect, ReactiveEffect } from './effect'
+import { activeEffect, ReactiveEffect } from './effect'
 import { Target } from './reactive'
 
 // WeakMap: {
@@ -68,6 +68,7 @@ export function trackEffect(effect: ReactiveEffect, dep: Dep) {
     effect._depsLength++
   }
 
+  // 设置 effect / 更新 effect._trackId
   dep.set(effect, effect._trackId)
 }
 
@@ -100,8 +101,10 @@ export function triggerEffects(dep: Dep) {
 
 // 清理 dep 对应的 effect
 export function cleanupDepEffect(dep: Dep, effect: ReactiveEffect) {
-  dep.delete(effect)
+  const trackId = dep.get(effect)
+  if (trackId === undefined || trackId === effect._trackId) return // trackId 与 effect._trackId 相等说明是这轮添加的依赖，不应该清除
 
+  dep.delete(effect)
   if (dep.size === 0) {
     // 该依赖已经没有关联的 effect 了，则清理 targetMap 的该 target 对应的 DepsMap 下的 dep 集合 (depsMap.delete(key))
     dep.cleanup()

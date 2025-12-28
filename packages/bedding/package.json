@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "tsx index.ts",
     "build": "tsc --build",
-    "type-check": "tsc --noEmit"
+    "type-check": "tsc --noEmit",
+    "build:test": "node dev.js reactivity-demo -f esm"
   },
   "keywords": [],
   "author": "",
@@ -14,5 +15,8 @@
   "packageManager": "pnpm@10.26.1",
   "dependencies": {
     "myvue": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^25.0.3"
   }
 }

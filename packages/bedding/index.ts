@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url'
 
 // 获取模块标识（支持简写：'dev-sub' → './src/dev-sub/index.ts'）
 const input = process.argv[2]
+// console.log('argv:', process.argv)
 
 if (!input) {
   console.error('❌ 请指定模块名，例如：pnpm run dev <模块名>')

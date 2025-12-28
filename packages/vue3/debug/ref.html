@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Document</title>
+    <script src="../core-3.4.23/packages/vue/dist/vue.global.js"></script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script>
+      const { createApp, ref, effect } = Vue
+
+      const showDialog = ref(false)
+
+      effect(() => {
+        console.log('[effect] 触发 showDialog: ', showDialog.value)
+      })
+
+      showDialog.value = true
+
+      createApp().mount('#app')
+    </script>
+  </body>
+</html>

@@ -153,11 +153,11 @@ function createRef(rawValue: unknown, shallow: boolean) {
 }
 
 class RefImpl<T> {
-  private _value: T
-  private _rawValue: T
+  private _value: T // 存储当前 ref 的响应式值
+  private _rawValue: T //  ref 的原始值
 
-  public dep?: Dep = undefined
-  public readonly __v_isRef = true
+  public dep?: Dep = undefined // 存储该 ref 的依赖集合（Dep）
+  public readonly __v_isRef = true // 标记这是一个 ref 对象
 
   constructor(
     value: T,
