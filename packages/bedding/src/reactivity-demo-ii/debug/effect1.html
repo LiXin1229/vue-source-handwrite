@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Document</title>
+  </head>
+  <body>
+    <script type="module">
+      import { reactive, effect, targetMap } from '../dist/reactivity-demo-ii.js'
+
+      const data = reactive({
+        flag: true,
+        a: 'A',
+        b: 'B',
+        c: 'C',
+      })
+
+      effect(() => {
+        data.flag ? console.log(data.a) : console.log(data.c + data.c)
+        // console.log(data.a + data.a)
+      })
+
+      console.log('targetMap: ', targetMap)
+
+      setTimeout(() => {
+        data.flag = false
+        console.log('targetMap: ', targetMap)
+      }, 2000)
+    </script>
+  </body>
+</html>

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Document</title>
+  </head>
+  <body>
+    <script type="module">
+      import { ref, effect } from '../dist/reactivity-demo-ii.js'
+      const count1 = ref(10)
+      const count2 = ref(20)
+
+      const data = ref({
+        num: 100,
+      })
+
+      effect(() => {
+        // console.log(count1.value + count2.value)
+        console.log(data.value.num)
+      })
+      data.value.num = 200
+    </script>
+  </body>
+</html>
