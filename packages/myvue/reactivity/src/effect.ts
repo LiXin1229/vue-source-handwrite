@@ -2,7 +2,7 @@ import { cleanupDepEffect, Dep } from './dep'
 
 export type EffectScheduler = (...args: any[]) => any
 
-export let activeEffect: ReactiveEffect | undefined // 记录当前需要被收集的 fn
+export let activeEffect: ReactiveEffect // 记录当前需要被收集的 fn
 
 export type ReactiveEffectOptions = {
   scheduler?: EffectScheduler
@@ -22,7 +22,10 @@ export class ReactiveEffect<T = any> {
   _depsLength = 0 // 当前 deps 数组的有效长度
   _runnings = 0 // 记录 effect 当前嵌套执行的层数（用于检测递归）
 
-  constructor(public fn: () => T, public scheduler?: EffectScheduler) {}
+  constructor(
+    public fn: () => T,
+    public scheduler?: EffectScheduler
+  ) {}
 
   run() {
     let lastEffect = activeEffect

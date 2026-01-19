@@ -41,3 +41,7 @@ const createReactive = (target: Target) => {
 export const toReactive = <T>(value: T) => {
   return isObject(value) ? reactive(value) : value
 }
+
+export const isReactive = (value: object) => {
+  return !!(value && (value as Target)['__v_isReactive'])
+}

@@ -1,4 +1,4 @@
-import { isObject } from '@myvue/shared'
+import { isObject } from '../../shared/src'
 import { ReactiveFlags } from './constants'
 import { mutableHandlers } from './baseHandlers'
 
@@ -38,4 +38,8 @@ function createReactiveObject(target: Target, baseHandler: ProxyHandler<Target>)
 
 export const toReactive = <T>(value: T) => {
   return isObject(value) ? reactive(value) : value
+}
+
+export const isReactive = (value: object) => {
+  return !!(value && (value as Target)[ReactiveFlags.IS_REACTIVE])
 }

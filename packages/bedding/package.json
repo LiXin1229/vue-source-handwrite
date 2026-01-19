@@ -6,8 +6,9 @@
   "scripts": {
     "dev": "tsx index.ts",
     "build": "tsc --build",
+    "test": "vitest",
     "type-check": "tsc --noEmit",
-    "build:test": "node dev.js reactivity-demo-ii -f esm"
+    "build:test": "node dev.js effect-diff -f esm"
   },
   "keywords": [],
   "author": "",

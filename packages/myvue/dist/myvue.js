@@ -1,73 +1,11 @@
 // packages/myvue/shared/src/general.ts
 var isObject = (val) => val !== null && typeof val === "object";
-
-// packages/myvue/reactivity/src/dep.ts
-var targetMap = /* @__PURE__ */ new WeakMap();
-var createDep = (cleanup, depName) => {
-  const dep = /* @__PURE__ */ new Map();
-  dep.cleanup = cleanup;
-  dep.depName = depName;
-  return dep;
-};
-function track(target, key) {
-  let depsMap = targetMap.get(target);
-  if (!depsMap) {
-    targetMap.set(target, depsMap = /* @__PURE__ */ new Map());
-  }
-  let dep = depsMap.get(key);
-  if (!dep) {
-    depsMap.set(
-      key,
-      dep = createDep(() => {
-        depsMap.delete(key);
-      }, key)
-    );
-  }
-  trackEffect(activeEffect, dep);
-}
-function trackEffect(effect2, dep) {
-  if (dep.get(effect2) === effect2._trackId) return;
-  const oldDep = effect2.deps[effect2._depsLength];
-  if (oldDep !== dep) {
-    if (oldDep) {
-      cleanupDepEffect(oldDep, effect2);
-    }
-    effect2.deps[effect2._depsLength++] = dep;
-  } else {
-    effect2._depsLength++;
-  }
-  dep.set(effect2, effect2._trackId);
-}
-function trigger(target, key, newVal, oldVal) {
-  const depsMap = targetMap.get(target);
-  if (depsMap) {
-    const dep = depsMap.get(key);
-    if (dep) {
-      triggerEffects(dep);
-    }
-  }
-}
-function triggerEffects(dep) {
-  for (const effect2 of dep.keys()) {
-    if (effect2._runnings !== 0) return;
-    console.log(
-      `triggerEffects: \u6240\u5C5E\u4F9D\u8D56[${dep.depName.toString()}] effect\u540D\u79F0[${effect2.fn.name || "\u7BAD\u5934\u51FD\u6570"}]`
-    );
-    effect2.scheduler();
-  }
-}
-function cleanupDepEffect(dep, effect2) {
-  const trackId = dep.get(effect2);
-  if (trackId === void 0 || trackId === effect2._trackId) return;
-  dep.delete(effect2);
-  if (dep.size === 0) {
-    dep.cleanup();
-  }
-}
+var isSymbol = (val) => typeof val === "symbol";
+var hasOwn = (val, key) => Object.prototype.hasOwnProperty.call(val, key);
 
 // packages/myvue/reactivity/src/effect.ts
 var activeEffect;
-var ReactiveEffect2 = class {
+var ReactiveEffect = class {
   // 记录 effect 当前嵌套执行的层数（用于检测递归）
   constructor(fn, scheduler) {
     this.fn = fn;
@@ -97,7 +35,7 @@ var ReactiveEffect2 = class {
   }
 };
 function effect(fn, options) {
-  const _effect = new ReactiveEffect2(fn, () => {
+  const _effect = new ReactiveEffect(fn, () => {
     _effect.run();
   });
   if (options) {
@@ -121,6 +59,75 @@ function postCleanEffect(effect2) {
   }
 }
 
+// packages/myvue/reactivity/src/dep.ts
+var targetMap = /* @__PURE__ */ new WeakMap();
+var createDep = (cleanup, depName) => {
+  const dep = /* @__PURE__ */ new Map();
+  dep.cleanup = cleanup;
+  dep.depName = depName;
+  return dep;
+};
+function track(target, key) {
+  if (activeEffect !== void 0) {
+    let depsMap = targetMap.get(target);
+    if (!depsMap) {
+      targetMap.set(target, depsMap = /* @__PURE__ */ new Map());
+    }
+    let dep = depsMap.get(key);
+    if (!dep) {
+      depsMap.set(
+        key,
+        dep = createDep(() => {
+          depsMap.delete(key);
+        }, key)
+      );
+    }
+    trackEffect(activeEffect, dep);
+  }
+}
+function trackEffect(effect2, dep) {
+  const currTrackId = effect2._trackId;
+  if (currTrackId !== dep.get(effect2)) {
+    const oldDep = effect2.deps[effect2._depsLength];
+    if (oldDep !== dep) {
+      if (oldDep) {
+        cleanupDepEffect(oldDep, effect2);
+      }
+      effect2.deps[effect2._depsLength++] = dep;
+    } else {
+      effect2._depsLength++;
+    }
+    dep.set(effect2, effect2._trackId);
+  }
+}
+function trigger(target, key, newVal, oldVal) {
+  const depsMap = targetMap.get(target);
+  if (depsMap) {
+    const dep = depsMap.get(key);
+    if (dep) {
+      triggerEffects(dep);
+    }
+  }
+}
+function triggerEffects(dep) {
+  for (const effect2 of dep.keys()) {
+    if (effect2._runnings !== 0) return;
+    console.log(
+      `triggerEffects: \u6240\u5C5E\u4F9D\u8D56[${dep.depName.toString()}] effect\u540D\u79F0[${effect2.fn.name || "\u7BAD\u5934\u51FD\u6570"}]`
+    );
+    if (effect2.scheduler) effect2.scheduler();
+  }
+}
+function cleanupDepEffect(dep, effect2) {
+  const currTrackId = effect2._trackId;
+  if (dep.get(effect2) !== void 0 && dep.get(effect2) !== currTrackId) {
+    dep.delete(effect2);
+    if (dep.size === 0) {
+      dep.cleanup();
+    }
+  }
+}
+
 // packages/myvue/reactivity/src/baseHandlers.ts
 var BaseReactiveHandler = class {
   get(target, key, receiver) {
@@ -129,9 +136,7 @@ var BaseReactiveHandler = class {
     }
     const res = Reflect.get(target, key, receiver);
     console.log(`[reactive] get(${key.toString()}) => ${res}`);
-    if (activeEffect) {
-      track(target, key);
-    }
+    track(target, key);
     if (isObject(res)) {
       return reactive(res);
     }
@@ -146,6 +151,19 @@ var MutableReactiveHandler = class extends BaseReactiveHandler {
       trigger(target, key, value, target[key]);
     }
     return res;
+  }
+  // 对响应式对象的属性使用 delete 会触发依赖
+  deleteProperty(target, key) {
+    const hadKey = hasOwn(target, key);
+    const result = Reflect.deleteProperty(target, key);
+    if (result && hadKey) trigger(target, key, void 0, target[key]);
+    return result;
+  }
+  // 对响应式对象使用 in 会收集依赖
+  has(target, key) {
+    const result = Reflect.has(target, key);
+    if (!isSymbol(key)) track(target, key);
+    return result;
   }
 };
 var mutableHandlers = new MutableReactiveHandler();
@@ -168,6 +186,9 @@ function createReactiveObject(target, baseHandler) {
 }
 var toReactive = (value) => {
   return isObject(value) ? reactive(value) : value;
+};
+var isReactive = (value) => {
+  return !!(value && value["__v_isReactive" /* IS_REACTIVE */]);
 };
 
 // packages/myvue/reactivity/src/ref.ts
@@ -210,12 +231,15 @@ function triggerRefValue(ref2) {
   }
 }
 export {
-  ReactiveEffect2 as ReactiveEffect,
+  ReactiveEffect,
   activeEffect,
   cleanupDepEffect,
   createDep,
   effect,
+  hasOwn,
   isObject,
+  isReactive,
+  isSymbol,
   postCleanEffect,
   preCleanEffect,
   reactive,

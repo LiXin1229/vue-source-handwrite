@@ -17,8 +17,8 @@ export type Dep = Map<ReactiveEffect, number> & {
   depName: string | symbol // Dep 名称
 }
 export type KeyToDepMap = Map<string | symbol, Dep>
-
-export const targetMap = new WeakMap<Target, KeyToDepMap>()
+export type TargetMap = WeakMap<Target, KeyToDepMap>
+export const targetMap: TargetMap = new WeakMap()
 
 // 创建依赖
 export const createDep = (cleanup: () => void, depName: string | symbol): Dep => {
@@ -30,46 +30,52 @@ export const createDep = (cleanup: () => void, depName: string | symbol): Dep =>
 
 // 收集依赖
 export function track(target: Target, key: string | symbol) {
-  let depsMap = targetMap.get(target)
+  if (activeEffect !== undefined) {
+    let depsMap = targetMap.get(target)
 
-  if (!depsMap) {
-    targetMap.set(target, (depsMap = new Map())) // depsMap: { count: deps, name: deps }
+    if (!depsMap) {
+      targetMap.set(target, (depsMap = new Map())) // depsMap: { count: deps, name: deps }
+    }
+
+    let dep = depsMap.get(key)
+
+    if (!dep) {
+      depsMap.set(
+        key,
+        (dep = createDep(() => {
+          depsMap.delete(key)
+        }, key))
+      ) // deps: { effect1, effect2 }
+    }
+
+    trackEffect(activeEffect, dep)
   }
-
-  let dep = depsMap.get(key)
-
-  if (!dep) {
-    depsMap.set(
-      key,
-      (dep = createDep(() => {
-        depsMap.delete(key)
-      }, key))
-    ) // deps: { effect1, effect2 }
-  }
-
-  trackEffect(activeEffect, dep)
 }
 
 // 设置 targetMap 对应 depsMap 依赖的回调
 export function trackEffect(effect: ReactiveEffect, dep: Dep) {
-  if (dep.get(effect) === effect._trackId) return // 如果是同一轮 effect 触发则只会收集第一次出现的依赖 （比如 state.left + state.left 只会收集第一个）
+  // 当前 effect 的 trackId
+  const currTrackId = effect._trackId
 
-  const oldDep = effect.deps[effect._depsLength]
+  // 如果是同一轮 effect 触发则只会收集第一次出现的依赖 （比如 state.left + state.left 只会收集第一个）
+  if (currTrackId !== dep.get(effect)) {
+    const oldDep = effect.deps[effect._depsLength]
 
-  if (oldDep !== dep) {
-    if (oldDep) {
-      // 清理上次被收集但这次没有被收集的依赖
-      cleanupDepEffect(oldDep, effect)
+    if (oldDep !== dep) {
+      if (oldDep) {
+        // 清理上次被收集但这次没有被收集的依赖
+        cleanupDepEffect(oldDep, effect)
+      }
+      // ReactiveEffect 中记录关联它的依赖
+      effect.deps[effect._depsLength++] = dep
+    } else {
+      // 上次被收集 这次也需要收集，不需要再次添加到effect的deps中
+      effect._depsLength++
     }
-    // ReactiveEffect 中记录关联它的依赖
-    effect.deps[effect._depsLength++] = dep
-  } else {
-    // 上次被收集 这次也需要收集，不需要再次添加到effect的deps中
-    effect._depsLength++
-  }
 
-  // 设置 effect / 更新 effect._trackId
-  dep.set(effect, effect._trackId)
+    // 设置 effect / 更新 effect._trackId
+    dep.set(effect, effect._trackId)
+  }
 }
 
 // 触发依赖
@@ -95,18 +101,20 @@ export function triggerEffects(dep: Dep) {
         effect.fn.name || '箭头函数'
       }]`
     )
-    effect.scheduler()
+    if (effect.scheduler) effect.scheduler()
   }
 }
 
 // 清理 dep 对应的 effect
 export function cleanupDepEffect(dep: Dep, effect: ReactiveEffect) {
-  const trackId = dep.get(effect)
-  if (trackId === undefined || trackId === effect._trackId) return // trackId 与 effect._trackId 相等说明是这轮添加的依赖，不应该清除
+  const currTrackId = effect._trackId
 
-  dep.delete(effect)
-  if (dep.size === 0) {
-    // 该依赖已经没有关联的 effect 了，则清理 targetMap 的该 target 对应的 DepsMap 下的 dep 集合 (depsMap.delete(key))
-    dep.cleanup()
+  // trackId 与 effect._trackId 相等说明是这轮添加的依赖，不应该清除
+  if (dep.get(effect) !== undefined && dep.get(effect) !== currTrackId) {
+    dep.delete(effect)
+    if (dep.size === 0) {
+      // 该依赖已经没有关联的 effect 了，则清理 targetMap 的该 target 对应的 DepsMap 下的 dep 集合 (depsMap.delete(key))
+      dep.cleanup()
+    }
   }
 }

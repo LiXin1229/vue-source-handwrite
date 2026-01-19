@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -7,7 +7,7 @@
   </head>
   <body>
     <script type="module">
-      import { reactive } from '../dist/myvue.js'
+      import { reactive, isReactive } from '../dist/myvue.js'
 
       const data = {
         count: 1,
@@ -22,6 +22,18 @@
 
       // console.log(data.count)
       // console.log(data.count)
+
+      console.log('-----------------------')
+      const obj = {}
+      const reactiveObj = reactive(obj)
+      console.log('expect(isReactive(reactiveObj)).toBe(true)', isReactive(reactiveObj))
+
+      const otherObj = { data: ['a'] }
+      console.log('expect(isReactive(otherObj)).toBe(false)', isReactive(otherObj))
+
+      const reactiveOther = reactive(otherObj)
+      console.log('expect(isReactive(reactiveOther)).toBe(true)', isReactive(reactiveOther))
+      console.log('expect(reactiveOther.data[0]).toBe(`a`)', reactiveOther.data[0])
     </script>
   </body>
 </html>

@@ -5,6 +5,7 @@
   "main": "index.js",
   "type": "module",
   "scripts": {
+    "serve": "npx serve -l 5173",
     "dev": "node scripts/dev.js myvue -f esm"
   },
   "keywords": [],
@@ -15,6 +16,7 @@
     "esbuild": "^0.27.2",
     "minimist": "^1.2.8",
     "tsx": "^4.21.0",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.17"
   }
 }

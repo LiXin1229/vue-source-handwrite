@@ -4,6 +4,9 @@
   "module": "dist/reactivity.esm-bundler.js",
   "unpkg": "dist/reactivity.global.js",
   "type": "module",
+  "scripts": {
+    "test": "vitest"
+  },
   "buildOptions": {
     "name": "MyVue",
     "formats": [
@@ -12,5 +15,8 @@
       "cjs",
       "global"
     ]
+  },
+  "devDependencies": {
+    "vitest": "workspace:*"
   }
 }

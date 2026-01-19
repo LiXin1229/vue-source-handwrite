@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Document</title>
+  </head>
+  <body>
+    <script type="module">
+      import { reactive, effect, targetMap } from '../dist/myvue.js'
+
+      // observeDeleteOperations()
+      // observeHasOperations()
+      notCollectRepeatedlyDeps()
+      // handleBranchDeps()
+      // handleBranchDeps2()
+
+      function observeDeleteOperations() {
+        let dummy
+        const obj = reactive({ prop: 'value' })
+        effect(() => (dummy = obj.prop))
+
+        console.log('expect(dummy).toBe(`value`): ', dummy)
+        delete obj.prop
+        console.log('expect(dummy).toBe(undefined): ', dummy)
+      }
+
+      function observeHasOperations() {
+        const obj2 = reactive({ prop: 'value' })
+        effect(() => (dummy = 'prop' in obj2))
+
+        console.log('expect(dummy).toBe(true): ', dummy)
+        delete obj2.prop
+        console.log('expect(dummy).toBe(false): ', dummy)
+        obj2.prop = 12
+        console.log('expect(dummy).toBe(true): ', dummy)
+      }
+
+      function notCollectRepeatedlyDeps() {
+        const raw = { count: 10 }
+        const obj = reactive(raw)
+        const callback = () => obj.count + obj.count + obj.count
+
+        effect(callback)
+        obj.count = 20
+        console.log(targetMap)
+        for (const effect of targetMap.get(raw).get('count').keys()) {
+          console.log(effect.deps)
+        }
+      }
+
+      function handleBranchDeps() {
+        const raw = { flag: true, left: 'LEFT', right: 'RIGHT' }
+        const obj = reactive(raw)
+        const callback = () => (obj.flag ? obj.left : obj.right)
+
+        effect(callback)
+        check(['flag', 'left'], callback)
+
+        setTimeout(() => {
+          obj.flag = false
+          console.log('-------- 修改后 --------')
+          check(['flag', 'right'], callback)
+        }, 2500)
+
+        function check(keys, callback) {
+          console.log(targetMap.get(raw))
+          for (const [key, depsMap] of targetMap.get(raw).entries()) {
+            // console.log('key, depsMap: ', key, depsMap)
+            // console.log(keys.includes(key))
+            // console.log(depsMap.entries())
+
+            for (const [effect, trackId] of depsMap.entries()) {
+              // console.log('effect === callback', effect.fn === callback)
+            }
+          }
+        }
+      }
+
+      function handleBranchDeps2() {
+        const raw = { flag: true, a: 'A', b: 'B', c: 'C' }
+        const obj1 = reactive(raw)
+        const obj2 = reactive(raw)
+        const callback1 = () => (obj1.flag ? obj1.a + obj1.b : obj1.c)
+        const callback2 = () => (obj2.flag ? obj2.a : obj2.b + obj2.c)
+
+        effect(callback1)
+        check(['flag', 'a', 'b'], 3, callback1)
+
+        setTimeout(() => {
+          obj1.flag = false
+          console.log('-------- 修改后 --------')
+          check(['flag', 'c'], callback1)
+        }, 2500)
+
+        console.log('------------- effect2 -------------')
+
+        effect(callback2)
+        check(['flag', 'a'], 3, callback2)
+
+        setTimeout(() => {
+          obj2.flag = false
+          console.log('-------- 修改后 --------')
+          check(['flag', 'b', 'c'], callback2)
+        }, 5000)
+
+        function check(keys, callback) {
+          console.log(targetMap.get(raw))
+        }
+      }
+    </script>
+  </body>
+</html>

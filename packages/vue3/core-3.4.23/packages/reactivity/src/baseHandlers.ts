@@ -211,6 +211,7 @@ class MutableReactiveHandler extends BaseReactiveHandler {
     return result
   }
 
+  // 对响应式对象的属性使用 delete 会触发依赖
   deleteProperty(target: object, key: string | symbol): boolean {
     const hadKey = hasOwn(target, key)
     const oldValue = (target as any)[key]
@@ -221,8 +222,10 @@ class MutableReactiveHandler extends BaseReactiveHandler {
     return result
   }
 
+  // 对响应式对象使用 in 会收集依赖
   has(target: object, key: string | symbol): boolean {
     const result = Reflect.has(target, key)
+    // builtInSymbols: 内部定义的一个 Set，包含 JavaScript 内置的、不应触发响应式的 Symbol
     if (!isSymbol(key) || !builtInSymbols.has(key)) {
       track(target, TrackOpTypes.HAS, key)
     }

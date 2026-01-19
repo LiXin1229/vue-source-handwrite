@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Document</title>
+  </head>
+  <body>
+    <script type="module">
+      import { reactive, effect, targetMap } from '../dist/effect-diff.js'
+
+      const data = reactive({
+        flag: true,
+        a: 'A',
+        b: 'B',
+        c: 'C',
+      })
+      effect(() => {
+        data.flag ? data.a + data.b + data.c : data.b
+      })
+
+      console.log(targetMap)
+
+      setTimeout(() => {
+        data.flag = false
+        console.log(targetMap)
+      }, 3000)
+    </script>
+  </body>
+</html>

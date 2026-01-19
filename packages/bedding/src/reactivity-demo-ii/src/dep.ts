@@ -29,34 +29,36 @@ export type TargetMap = WeakMap<Target, DepsMap>
 export const targetMap: TargetMap = new WeakMap()
 
 export const track = (target: Target, key: string | symbol) => {
-  let depsMap = targetMap.get(target)
-  if (!depsMap) {
-    targetMap.set(target, (depsMap = new Map()))
-  }
+  if (activeEffect !== undefined) {
+    let depsMap = targetMap.get(target)
+    if (!depsMap) {
+      targetMap.set(target, (depsMap = new Map()))
+    }
 
-  let dep = depsMap.get(key)
-  if (!dep) {
-    depsMap.set(key, (dep = createDep(`dep[${key.toString()}]`, () => depsMap.delete(key))))
-  }
+    let dep = depsMap.get(key)
+    if (!dep) {
+      depsMap.set(key, (dep = createDep(`dep[${key.toString()}]`, () => depsMap.delete(key))))
+    }
 
-  trackEffect(dep, activeEffect)
+    trackEffect(dep, activeEffect)
+  }
 }
 
 export const trackEffect = (dep: Dep, effect: ReactiveEffect) => {
-  if (dep.get(effect) === effect._trackId) return // 如果是同一轮 effect 触发则只会收集第一次出现的依赖
+  if (dep.get(effect) !== effect._trackId) {
+    const oldDep = effect.deps[effect._depsLength]
 
-  const oldDep = effect.deps[effect._depsLength]
+    if (oldDep !== dep) {
+      // 上一轮被收集的依赖，这轮没有被收集
+      if (oldDep) cleanupDepEffect(oldDep, effect)
+      effect.deps[effect._depsLength++] = dep
+    } else {
+      // 上次被收集 这次也需要收集，不需要再次添加到effect的deps中
+      effect._depsLength++
+    }
 
-  if (oldDep !== dep) {
-    // 上一轮被收集的依赖，这轮没有被收集
-    if (oldDep) cleanupDepEffect(oldDep, effect)
-    effect.deps[effect._depsLength++] = dep
-  } else {
-    // 上次被收集 这次也需要收集，不需要再次添加到effect的deps中
-    effect._depsLength++
+    dep.set(effect, effect._trackId)
   }
-
-  dep.set(effect, effect._trackId)
 }
 
 export const trigger = (target: Target, key: string | symbol) => {
