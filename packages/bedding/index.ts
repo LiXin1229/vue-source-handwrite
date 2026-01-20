@@ -35,14 +35,7 @@ if (!existsSync(absPath)) {
 ;(async () => {
   try {
     const url = pathToFileURL(absPath).href
-    const mod = await import(url)
-
-    if (typeof mod.main !== 'function') {
-      console.error(`❌ 模块未导出 main 函数: ${absPath}`)
-      process.exit(1)
-    }
-
-    await mod.main()
+    await import(url)
   } catch (err) {
     console.error(`💥 运行模块时出错 (${absPath}):`, err)
     process.exit(1)

@@ -11,7 +11,7 @@ class BaseReactiveHandler implements ProxyHandler<Target> {
     }
 
     const res = Reflect.get(target, key, receiver)
-    console.log(`[reactive] get(${key.toString()}) => ${res}`)
+    // console.log(`[reactive] get(${key.toString()}) => ${res}`)
     // console.log('[effect] activeEffect: ', activeEffect?.fn.name)
 
     // 收集依赖

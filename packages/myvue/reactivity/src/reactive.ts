@@ -13,7 +13,7 @@ export interface Target {
 
 export const reactiveMap = new WeakMap<Target, any>()
 
-export function reactive<T extends object>(target: T): any
+export function reactive<T extends object>(target: T): T
 export function reactive(target: object) {
   return createReactiveObject(target, mutableHandlers)
 }

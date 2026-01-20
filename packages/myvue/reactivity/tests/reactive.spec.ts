@@ -19,6 +19,7 @@ describe('reactivity/reactive', () => {
     const reactiveObj = reactive(obj)
     expect(isReactive(reactiveObj)).toBe(true)
     // read prop of reactiveObject will cause reactiveObj[prop] to be reactive
+    // @ts-expect-error
     const prototype = reactiveObj['__proto__']
 
     const otherObj = { data: ['a'] }

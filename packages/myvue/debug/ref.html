@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -7,15 +7,91 @@
   </head>
   <body>
     <script type="module">
-      import { ref, effect } from '../dist/myvue.js'
+      import { reactive, ref, effect, toRef, toRefs, isRef, proxyRefs } from '../dist/myvue.js'
 
-      const showDialog = ref(false)
+      function nestedPropertiesReactive() {
+        const raw = {
+          count: 1,
+        }
+        const a = ref(raw)
+        let dummy
+        effect(() => {
+          dummy = a.value.count
+        })
 
-      effect(() => {
-        console.log('[effect] 触发 showDialog: ', showDialog.value)
-      })
+        console.log('dummy: ', dummy)
+        a.value.count = 2
+        console.log('-------- a.value.count = 2 --------')
+        console.log('dummy: ', dummy)
+      }
 
-      showDialog.value = true
+      function testToRef() {
+        const a = reactive({
+          x: 1,
+        })
+
+        const x = toRef(a, 'x')
+        console.log(x)
+        console.log(x.value) // 1
+
+        a.x = 2
+        console.log(x.value) // 2
+        console.log(a.x) // 2
+
+        x.value = 3
+        console.log(x.value) // 3
+        console.log(a.x) // 3
+
+        console.log('-------- dummyX = x.value --------')
+
+        let dummyX
+        effect(() => {
+          dummyX = x.value
+        })
+        console.log(dummyX) // 3
+
+        a.x = 4
+        console.log(dummyX) // 4
+
+        console.log('-------- const r = { x: ref(1) } --------')
+
+        const r = { x: ref(1) }
+        console.log(toRef(r, 'x'))
+        console.log(toRef(r, 'x') === r.x)
+      }
+
+      function testToRefs() {
+        const a = reactive({
+          x: 1,
+          y: 2,
+        })
+
+        const { x, y } = toRefs(a)
+
+        console.log(isRef(x))
+        console.log(y)
+        console.log(x.value)
+        console.log(y.value)
+      }
+
+      function testProxyRefs() {
+        const data = reactive({
+          a: 'A',
+          b: 'B',
+        })
+        const refs = {
+          ...toRefs(data),
+        }
+        const proxy = proxyRefs(refs)
+        console.log(proxy)
+        console.log(proxy.a)
+        console.log(proxy.b)
+      }
+
+      // nestedPropertiesReactive()
+      // testToRef()
+      // testToRefs()
+      testProxyRefs()
     </script>
   </body>
 </html>

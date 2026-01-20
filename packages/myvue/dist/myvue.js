@@ -64,7 +64,7 @@ var targetMap = /* @__PURE__ */ new WeakMap();
 var createDep = (cleanup, depName) => {
   const dep = /* @__PURE__ */ new Map();
   dep.cleanup = cleanup;
-  dep.depName = depName;
+  dep.depName = `dep[${depName.toString()}]`;
   return dep;
 };
 function track(target, key) {
@@ -112,9 +112,6 @@ function trigger(target, key, newVal, oldVal) {
 function triggerEffects(dep) {
   for (const effect2 of dep.keys()) {
     if (effect2._runnings !== 0) return;
-    console.log(
-      `triggerEffects: \u6240\u5C5E\u4F9D\u8D56[${dep.depName.toString()}] effect\u540D\u79F0[${effect2.fn.name || "\u7BAD\u5934\u51FD\u6570"}]`
-    );
     if (effect2.scheduler) effect2.scheduler();
   }
 }
@@ -135,7 +132,6 @@ var BaseReactiveHandler = class {
       return true;
     }
     const res = Reflect.get(target, key, receiver);
-    console.log(`[reactive] get(${key.toString()}) => ${res}`);
     track(target, key);
     if (isObject(res)) {
       return reactive(res);
@@ -221,7 +217,10 @@ var RefImpl = class {
 };
 function trackRefValue(ref2) {
   if (activeEffect) {
-    trackEffect(activeEffect, ref2.dep ??= createDep(() => ref2.dep = void 0, "refDep"));
+    trackEffect(
+      activeEffect,
+      ref2.dep ??= createDep(() => ref2.dep = void 0, ref2._rawValue ?? "undefined")
+    );
   }
 }
 function triggerRefValue(ref2) {
@@ -230,6 +229,55 @@ function triggerRefValue(ref2) {
     triggerEffects(dep);
   }
 }
+function isRef(r) {
+  return !!(r && r.__v_isRef === true);
+}
+function toRef(reactiveObj, key) {
+  if (isRef(reactiveObj[key])) {
+    reactiveObj[key].value;
+    return reactiveObj[key];
+  } else {
+    return new ObjectRefImpl(reactiveObj, key);
+  }
+}
+var ObjectRefImpl = class {
+  constructor(_reactiveObj, _key) {
+    this._reactiveObj = _reactiveObj;
+    this._key = _key;
+    this.__v_isRef = true;
+  }
+  get value() {
+    return this._reactiveObj[this._key];
+  }
+  set value(value) {
+    this._reactiveObj[this._key] = value;
+  }
+};
+function toRefs(reactiveObj) {
+  const reft = {};
+  for (const key in reactiveObj) {
+    reft[key] = toRef(reactiveObj, key);
+  }
+  return reft;
+}
+function proxyRefs(target) {
+  return new Proxy(target, shallowUnwrapHandlers);
+}
+var shallowUnwrapHandlers = {
+  get: (target, key, receiver) => {
+    const ref2 = Reflect.get(target, key, receiver);
+    return isRef(ref2) ? ref2.value : ref2;
+  },
+  set(target, key, newValue, receiver) {
+    const oldValue = target[key];
+    if (isRef(oldValue)) {
+      oldValue.value = newValue;
+      return true;
+    } else {
+      return Reflect.set(target, key, newValue, receiver);
+    }
+  }
+};
 export {
   ReactiveEffect,
   activeEffect,
@@ -239,14 +287,18 @@ export {
   hasOwn,
   isObject,
   isReactive,
+  isRef,
   isSymbol,
   postCleanEffect,
   preCleanEffect,
+  proxyRefs,
   reactive,
   reactiveMap,
   ref,
   targetMap,
   toReactive,
+  toRef,
+  toRefs,
   track,
   trackEffect,
   trackRefValue,

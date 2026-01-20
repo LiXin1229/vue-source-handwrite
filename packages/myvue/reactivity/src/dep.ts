@@ -24,7 +24,7 @@ export const targetMap: TargetMap = new WeakMap()
 export const createDep = (cleanup: () => void, depName: string | symbol): Dep => {
   const dep = new Map() as Dep
   dep.cleanup = cleanup
-  dep.depName = depName
+  dep.depName = `dep[${depName.toString()}]`
   return dep
 }
 
@@ -96,11 +96,11 @@ export function triggerEffects(dep: Dep) {
   for (const effect of dep.keys()) {
     if (effect._runnings !== 0) return // effect 回调正在执行时不再触发 trigger
 
-    console.log(
-      `triggerEffects: 所属依赖[${dep.depName.toString()}] effect名称[${
-        effect.fn.name || '箭头函数'
-      }]`
-    )
+    // console.log(
+    //   `triggerEffects: 所属依赖[${dep.depName.toString()}] effect名称[${
+    //     effect.fn.name || '箭头函数'
+    //   }]`
+    // )
     if (effect.scheduler) effect.scheduler()
   }
 }
