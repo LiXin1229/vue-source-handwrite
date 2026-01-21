@@ -1,7 +1,7 @@
 import { ReactiveFlags } from './constants'
 import { track, trigger } from './dep'
 import { reactive, Target } from './reactive'
-import { isObject, hasOwn, isSymbol } from '../../shared/src'
+import { isObject, hasOwn, isSymbol } from '@myvue/shared'
 
 class BaseReactiveHandler implements ProxyHandler<Target> {
   get(target: Target, key: string | symbol, receiver: any) {

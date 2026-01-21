@@ -1,4 +1,4 @@
-import { isObject } from '../../shared/src'
+import { isObject } from '@myvue/shared'
 import { ReactiveFlags } from './constants'
 import { mutableHandlers } from './baseHandlers'
 

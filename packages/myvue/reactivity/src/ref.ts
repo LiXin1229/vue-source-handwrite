@@ -1,3 +1,4 @@
+import { DirtyLevels } from './constants'
 import { createDep, Dep, trackEffect, triggerEffects } from './dep'
 import { activeEffect } from './effect'
 import { toReactive } from './reactive'
@@ -46,7 +47,7 @@ class RefImpl<T> {
 type RefBase<T> = {
   dep?: Dep
   value: T
-  _rawValue: T
+  _rawValue?: T
 }
 
 // 收集依赖
@@ -60,11 +61,11 @@ export function trackRefValue(ref: RefBase<any>) {
 }
 
 // 触发依赖
-export function triggerRefValue(ref: RefBase<any>) {
+export function triggerRefValue(ref: RefBase<any>, dirtyLevel: DirtyLevels = DirtyLevels.Dirty) {
   const dep = ref.dep
 
   if (dep) {
-    triggerEffects(dep)
+    triggerEffects(dep, dirtyLevel)
   }
 }
 

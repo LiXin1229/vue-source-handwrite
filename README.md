@@ -63,10 +63,10 @@ study-vue/
 
 ```
 
-### **终端**
+### **执行命令**
 
 ```
-npx serve -l 5173
+pnpm serve
 ```
 
 ### **launch.json**
@@ -91,7 +91,6 @@ npx serve -l 5173
     }
   ]
 }
-
 ```
 
 ### **开始调试**
@@ -166,7 +165,7 @@ esbuild
 ### 运行
 
 ```
-pnpm run dev
+pnpm dev
 ```
 
 

@@ -1,12 +1,12 @@
 // packages/myvue/shared/src/general.ts
 var isObject = (val) => val !== null && typeof val === "object";
 var isSymbol = (val) => typeof val === "symbol";
+var isFunction = (val) => typeof val === "function";
 var hasOwn = (val, key) => Object.prototype.hasOwnProperty.call(val, key);
 
 // packages/myvue/reactivity/src/effect.ts
 var activeEffect;
 var ReactiveEffect = class {
-  // 记录 effect 当前嵌套执行的层数（用于检测递归）
   constructor(fn, scheduler) {
     this.fn = fn;
     this.scheduler = scheduler;
@@ -19,8 +19,11 @@ var ReactiveEffect = class {
     this._depsLength = 0;
     // 当前 deps 数组的有效长度
     this._runnings = 0;
+    // 记录 effect 当前嵌套执行的层数（用于检测递归）
+    this._dirtyLevel = 4 /* Dirty */;
   }
   run() {
+    this._dirtyLevel = 0 /* NotDirty */;
     let lastEffect = activeEffect;
     try {
       activeEffect = this;
@@ -32,6 +35,12 @@ var ReactiveEffect = class {
       activeEffect = lastEffect;
       this._runnings--;
     }
+  }
+  get dirty() {
+    return this._dirtyLevel === 4 /* Dirty */;
+  }
+  set dirty(d) {
+    this._dirtyLevel = d ? 4 /* Dirty */ : 0 /* NotDirty */;
   }
 };
 function effect(fn, options) {
@@ -105,14 +114,18 @@ function trigger(target, key, newVal, oldVal) {
   if (depsMap) {
     const dep = depsMap.get(key);
     if (dep) {
-      triggerEffects(dep);
+      triggerEffects(dep, 4 /* Dirty */);
     }
   }
 }
-function triggerEffects(dep) {
+function triggerEffects(dep, dirtyLevel) {
   for (const effect2 of dep.keys()) {
-    if (effect2._runnings !== 0) return;
-    if (effect2.scheduler) effect2.scheduler();
+    if (effect2._dirtyLevel < dirtyLevel) {
+      effect2._dirtyLevel = dirtyLevel;
+    }
+    if (effect2._runnings === 0) {
+      if (effect2.scheduler) effect2.scheduler();
+    }
   }
 }
 function cleanupDepEffect(dep, effect2) {
@@ -223,10 +236,10 @@ function trackRefValue(ref2) {
     );
   }
 }
-function triggerRefValue(ref2) {
+function triggerRefValue(ref2, dirtyLevel = 4 /* Dirty */) {
   const dep = ref2.dep;
   if (dep) {
-    triggerEffects(dep);
+    triggerEffects(dep, dirtyLevel);
   }
 }
 function isRef(r) {
@@ -278,13 +291,52 @@ var shallowUnwrapHandlers = {
     }
   }
 };
+
+// packages/myvue/reactivity/src/computed.ts
+var ComputedRefImpl = class {
+  constructor(getter, setter) {
+    this.getter = getter;
+    this.setter = setter;
+    this.dep = void 0;
+    this.effect = new ReactiveEffect(
+      () => getter(),
+      () => triggerRefValue(this)
+      // 实现 effect 中使用 computed 的关键
+    );
+  }
+  get value() {
+    if (this.effect.dirty) {
+      this._value = this.effect.run();
+      trackRefValue(this);
+    }
+    return this._value;
+  }
+  set value(newValue) {
+    this.setter(newValue);
+  }
+};
+function computed(getterOrOptions) {
+  let getter;
+  let setter;
+  if (isFunction(getterOrOptions)) {
+    getter = getterOrOptions;
+    setter = () => {
+    };
+  } else {
+    getter = getterOrOptions.get;
+    setter = getterOrOptions.set;
+  }
+  return new ComputedRefImpl(getter, setter);
+}
 export {
   ReactiveEffect,
   activeEffect,
   cleanupDepEffect,
+  computed,
   createDep,
   effect,
   hasOwn,
+  isFunction,
   isObject,
   isReactive,
   isRef,

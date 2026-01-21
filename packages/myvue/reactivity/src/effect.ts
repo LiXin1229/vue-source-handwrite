@@ -1,3 +1,4 @@
+import { DirtyLevels } from './constants'
 import { cleanupDepEffect, Dep } from './dep'
 
 export type EffectScheduler = (...args: any[]) => any
@@ -21,6 +22,7 @@ export class ReactiveEffect<T = any> {
   _trackId = 0 // 每次 track 阶段递增，确保 dep 只被收集一次: 用于配合 trackOpBit 优化（位运算标记），避免重复收集同一个 dep
   _depsLength = 0 // 当前 deps 数组的有效长度
   _runnings = 0 // 记录 effect 当前嵌套执行的层数（用于检测递归）
+  _dirtyLevel = DirtyLevels.Dirty
 
   constructor(
     public fn: () => T,
@@ -28,6 +30,8 @@ export class ReactiveEffect<T = any> {
   ) {}
 
   run() {
+    this._dirtyLevel = DirtyLevels.NotDirty // 执行时更新脏值
+
     let lastEffect = activeEffect
 
     try {
@@ -40,6 +44,14 @@ export class ReactiveEffect<T = any> {
       activeEffect = lastEffect
       this._runnings--
     }
+  }
+
+  get dirty() {
+    return this._dirtyLevel === DirtyLevels.Dirty
+  }
+
+  set dirty(d) {
+    this._dirtyLevel = d ? DirtyLevels.Dirty : DirtyLevels.NotDirty
   }
 }
 

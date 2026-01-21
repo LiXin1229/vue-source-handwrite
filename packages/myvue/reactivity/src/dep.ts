@@ -1,3 +1,4 @@
+import { DirtyLevels } from './constants'
 import { activeEffect, ReactiveEffect } from './effect'
 import { Target } from './reactive'
 
@@ -86,22 +87,24 @@ export function trigger(target: Target, key: string | symbol, newVal: unknown, o
     const dep = depsMap.get(key)
 
     if (dep) {
-      triggerEffects(dep)
+      triggerEffects(dep, DirtyLevels.Dirty)
     }
   }
 }
 
 // 触发依赖的副作用函数
-export function triggerEffects(dep: Dep) {
+export function triggerEffects(dep: Dep, dirtyLevel: DirtyLevels) {
   for (const effect of dep.keys()) {
-    if (effect._runnings !== 0) return // effect 回调正在执行时不再触发 trigger
+    // 如果 effect 脏值小于 dirtyLevel 则设置为 dirtyLevel
+    if (effect._dirtyLevel < dirtyLevel) {
+      effect._dirtyLevel = dirtyLevel
+    }
 
-    // console.log(
-    //   `triggerEffects: 所属依赖[${dep.depName.toString()}] effect名称[${
-    //     effect.fn.name || '箭头函数'
-    //   }]`
-    // )
-    if (effect.scheduler) effect.scheduler()
+    if (effect._runnings === 0) {
+      // effect 回调正在执行时不再触发 trigger
+      // console.log(`triggerEffects: 所属依赖[${dep.depName.toString()}] effect名称[${ effect.fn.name || '箭头函数' }]`)
+      if (effect.scheduler) effect.scheduler()
+    }
   }
 }
 
