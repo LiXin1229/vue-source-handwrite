@@ -1,7 +1,7 @@
 import { reactive, isReactive } from '../src'
 import { test, expect, describe } from 'vitest'
 
-describe('reactivity/reactive', () => {
+describe('bedding/reactive', () => {
   test('Object', () => {
     const original = { foo: 1 }
     const observed = reactive(original)

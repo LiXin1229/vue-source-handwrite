@@ -9,6 +9,22 @@
     <script type="module">
       import { reactive, ref, effect, toRef, toRefs, isRef, proxyRefs } from '../dist/myvue.js'
 
+      function beReactive() {
+        const a = ref(1)
+        let dummy
+        const fn = () => {
+          dummy = a.value
+        }
+        effect(fn)
+        console.log('expect(dummy).toBe(1): ', dummy)
+
+        a.value = 2
+        console.log('expect(dummy).toBe(2): ', dummy)
+
+        // same value should not trigger
+        a.value = 2
+      }
+
       function nestedPropertiesReactive() {
         const raw = {
           count: 1,
@@ -88,10 +104,11 @@
         console.log(proxy.b)
       }
 
-      // nestedPropertiesReactive()
+      // beReactive()
+      nestedPropertiesReactive()
       // testToRef()
       // testToRefs()
-      testProxyRefs()
+      // testProxyRefs()
     </script>
   </body>
 </html>

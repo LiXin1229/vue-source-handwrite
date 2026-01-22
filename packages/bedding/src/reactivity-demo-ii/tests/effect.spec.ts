@@ -1,7 +1,7 @@
 import { reactive, effect, targetMap } from '../src'
 import { test, expect, describe, vi } from 'vitest'
 
-describe('reactivity/effect', () => {
+describe('bedding/effect', () => {
   // effect 创建时应该被调用一次
   test('should run the passed function once (wrapped by a effect)', () => {
     const fnSpy = vi.fn(() => {}) // 创建一个 spy 函数（间谍函数）

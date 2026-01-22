@@ -1,3 +1,4 @@
+import { DirtyLevels } from './constants'
 import { createDep, Dep, trackEffect, triggerEffects } from './dep'
 import { activeEffect } from './effect'
 import { toReactive } from './reactive'
@@ -52,6 +53,6 @@ const trackRefValue = (ref: RefBase<any>) => {
 const triggerRefValue = (ref: RefBase<any>) => {
   const dep = ref.dep
   if (dep) {
-    triggerEffects(dep)
+    triggerEffects(dep, DirtyLevels.Dirty)
   }
 }

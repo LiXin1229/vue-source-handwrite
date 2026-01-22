@@ -12,7 +12,8 @@
     "lib": ["esnext", "dom"], // 支持的类库 esnext及dom
     "baseUrl": ".",
     "paths": {
-      "@myvue/*": ["packages/myvue/*/src"]
+      "@myvue/*": ["packages/myvue/*/src"],
+      "@bedding/*": ["packages/bedding/src/*/src"]
     }
     // "types": ["vitest/globals"]
   }

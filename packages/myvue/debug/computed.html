@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Document</title>
+  </head>
+  <body>
+    <script type="module">
+      import { ref, reactive, effect, computed } from '../dist/myvue.js'
+
+      function testGetterOrOptions() {
+        const source = reactive({
+          name: 'isomer',
+        })
+        // const aliasName = computed(() => {
+        //   return source.name + '1229'
+        // })
+        const aliasName = computed({
+          get() {
+            return source.name + '1229'
+          },
+        })
+
+        effect(() => {
+          console.log(aliasName.value)
+        })
+
+        // console.log(aliasName.value)
+        source.name = 'LiXin'
+        // console.log(aliasName.value)
+      }
+
+      function returnUpdatedValue() {
+        const value = reactive({})
+        const cValue = computed(() => value.foo)
+
+        console.log('expect(cValue.value).toBe(undefined): ', cValue.value)
+        value.foo = 1
+        console.log('expect(cValue.value).toBe(1): ', cValue.value)
+      }
+
+      function computeLazily() {
+        const value = reactive({})
+        const getter = () => {
+          console.log(`getter 执行`)
+          return value.foo
+        }
+        const cValue = computed(getter)
+
+        // lazy
+        console.log('--------- 第一次访问(之前不会执行 getter) ---------')
+        console.log('cValue.value: ', cValue.value)
+
+        // should not compute again
+        console.log('--------- 访问 cValue.value(不修改值) ---------')
+        cValue.value
+      }
+
+      function triggerEffect() {
+        const value = reactive({})
+        const cValue = computed(() => value.foo)
+        let dummy
+        effect(() => {
+          dummy = cValue.value
+        })
+
+        console.log('expect(dummy).toBe(undefined): ', dummy)
+        value.foo = 1
+        console.log('expect(dummy).toBe(1): ', dummy)
+      }
+
+      // computeLazily()
+      returnUpdatedValue()
+      // triggerEffect()
+    </script>
+  </body>
+</html>

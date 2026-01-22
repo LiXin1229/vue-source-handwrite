@@ -1,3 +1,4 @@
+import { DirtyLevels } from './constants'
 import { activeEffect, ReactiveEffect } from './effect'
 import { Target } from './reactive'
 
@@ -18,7 +19,7 @@ export type Dep = Map<ReactiveEffect, number> & {
 
 export const createDep = (depName: string, cleanup: () => void) => {
   const dep = new Map() as Dep
-  dep.depName = depName
+  dep.depName = `dep[${depName.toString()}]`
   dep.cleanup = cleanup
   return dep
 }
@@ -37,7 +38,7 @@ export const track = (target: Target, key: string | symbol) => {
 
     let dep = depsMap.get(key)
     if (!dep) {
-      depsMap.set(key, (dep = createDep(`dep[${key.toString()}]`, () => depsMap.delete(key))))
+      depsMap.set(key, (dep = createDep(key.toString(), () => depsMap.delete(key))))
     }
 
     trackEffect(dep, activeEffect)
@@ -65,15 +66,20 @@ export const trigger = (target: Target, key: string | symbol) => {
   const depsMap = targetMap.get(target)
   if (depsMap) {
     const deps = depsMap.get(key)
-    if (deps) triggerEffects(deps)
+    if (deps) triggerEffects(deps, DirtyLevels.Dirty)
   }
 }
 
-export const triggerEffects = (deps: Dep) => {
+export const triggerEffects = (deps: Dep, dirtyLevel: DirtyLevels) => {
   for (const effect of deps.keys()) {
-    if (effect._runnings !== 0) return
+    if (effect._dirtyLevel < dirtyLevel) {
+      // "不脏" 改为 "脏"
+      effect._dirtyLevel = dirtyLevel
+    }
 
-    effect.scheduler()
+    if (effect._runnings === 0) {
+      effect.scheduler()
+    }
   }
 }
 
