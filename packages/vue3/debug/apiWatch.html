@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Document</title>
+    <script src="../core-3.4.23/packages/vue/dist/vue.global.js"></script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script>
+      const { createApp, reactive, effect, watch, nextTick } = Vue
+
+      async function testWatch() {
+        const state = reactive({ count: 0 })
+        let dummy
+        watch(
+          () => state.count,
+          (count, prevCount) => {
+            dummy = [count, prevCount]
+            // assert types
+            count + 1
+            if (prevCount) {
+              prevCount + 1
+            }
+          }
+        )
+        state.count++
+        await nextTick()
+        console.log('expect(dummy).toMatchObject([1, 0]): ', dummy)
+      }
+
+      async function watchReactiveObj() {
+        const state = reactive({ count: 0 })
+        let dummyOld
+        let dummyNew
+
+        const spy = (newVal, oldVal) => {
+          console.log('watch 执行')
+          dummyOld = oldVal.count
+          dummyNew = newVal.count
+        }
+        // watch(state, spy)
+        watch(state, spy, { deep: true })
+
+        state.count++
+        await Promise.resolve()
+        console.log('expect(dummyOld).toBe(0): ', dummyOld)
+        console.log('expect(dummyNew).toBe(1): ', dummyNew)
+
+        state.count++
+        await Promise.resolve()
+        console.log('expect(dummyOld).toBe(1): ', dummyOld)
+        console.log('expect(dummyNew).toBe(2): ', dummyNew)
+      }
+
+      // testWatch()
+      watchReactiveObj()
+
+      createApp().mount('#app')
+    </script>
+  </body>
+</html>

@@ -12,9 +12,11 @@ type ComputedOptions<T> = {
 }
 
 class ComputedRefImpl<T> {
+  readonly __v_isRef = true
+
   dep?: Dep = undefined
   _value!: T
-  public effect: ReactiveEffect
+  effect: ReactiveEffect
 
   constructor(
     private getter: ComputedGetter<T>,

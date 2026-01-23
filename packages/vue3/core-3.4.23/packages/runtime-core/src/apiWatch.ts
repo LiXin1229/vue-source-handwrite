@@ -114,16 +114,16 @@ const INITIAL_WATCHER_VALUE = {}
 
 type MultiWatchSources = (WatchSource<unknown> | object)[]
 
-// overload: single source + cb
+// 重载：单个响应式源 + 回调函数
 export function watch<T, Immediate extends Readonly<boolean> = false>(
-  source: WatchSource<T>,
+  source: WatchSource<T>, // 源：Ref<T> | ComputedRef<T> | (() => T)
   cb: WatchCallback<T, Immediate extends true ? T | undefined : T>,
   options?: WatchOptions<Immediate>,
 ): WatchStopHandle
 
-// overload: array of multiple sources + cb
+// 重载：多个响应式源（以元组形式传入）+ 回调
 export function watch<
-  T extends MultiWatchSources,
+  T extends MultiWatchSources, // T 是 [source1, source2, ...] 类型
   Immediate extends Readonly<boolean> = false,
 >(
   sources: [...T],
@@ -131,11 +131,9 @@ export function watch<
   options?: WatchOptions<Immediate>,
 ): WatchStopHandle
 
-// overload: multiple sources w/ `as const`
-// watch([foo, bar] as const, () => {})
-// somehow [...T] breaks when the type is readonly
+// 重载：多个响应式源 + `as const`（解决 [...T] 对 readonly 元组的兼容问题）
 export function watch<
-  T extends Readonly<MultiWatchSources>,
+  T extends Readonly<MultiWatchSources>, // 显式支持 readonly 数组（如 [ref1, ref2] as const）
   Immediate extends Readonly<boolean> = false,
 >(
   source: T,
@@ -143,7 +141,7 @@ export function watch<
   options?: WatchOptions<Immediate>,
 ): WatchStopHandle
 
-// overload: watching reactive object w/ cb
+// 重载：监听 reactive 对象（如 reactive({ a: 1, b: 2 })）
 export function watch<
   T extends object,
   Immediate extends Readonly<boolean> = false,
@@ -153,7 +151,7 @@ export function watch<
   options?: WatchOptions<Immediate>,
 ): WatchStopHandle
 
-// implementation
+// 实现
 export function watch<T = any, Immediate extends Readonly<boolean> = false>(
   source: T | WatchSource<T>,
   cb: any,

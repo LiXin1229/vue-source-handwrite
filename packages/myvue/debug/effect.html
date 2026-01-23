@@ -9,12 +9,6 @@
     <script type="module">
       import { reactive, effect, targetMap } from '../dist/myvue.js'
 
-      // observeDeleteOperations()
-      // observeHasOperations()
-      // notCollectRepeatedlyDeps()
-      handleBranchDeps()
-      // handleBranchDeps2()
-
       function observeDeleteOperations() {
         let dummy
         const obj = reactive({ prop: 'value' })
@@ -108,6 +102,26 @@
           console.log(targetMap.get(raw))
         }
       }
+
+      function observeNestedProperties() {
+        let dummy
+        const counter = reactive({ nested: { num: 0 } }) // counter 已经被包裹为 reactive, nested 是普通对象
+        effect(() => {
+          console.log('effect 触发')
+          dummy = counter.nested // nested 通过惰性递归被包裹为 reactive, 并且 counter.nested 被收集为依赖
+        })
+
+        console.log(dummy)
+        counter.nested.num = 8 // effect 不会再触发，因为 nested.num 没有被收集为依赖，只有 effect(() => counter.nested.num) 才会收集 nested.num
+        console.log(dummy)
+      }
+
+      // observeDeleteOperations()
+      // observeHasOperations()
+      // notCollectRepeatedlyDeps()
+      // handleBranchDeps()
+      // handleBranchDeps2()
+      observeNestedProperties()
     </script>
   </body>
 </html>

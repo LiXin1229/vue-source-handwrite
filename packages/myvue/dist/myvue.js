@@ -1,7 +1,9 @@
 // packages/myvue/shared/src/general.ts
 var isObject = (val) => val !== null && typeof val === "object";
+var isArray = Array.isArray;
 var isSymbol = (val) => typeof val === "symbol";
 var isFunction = (val) => typeof val === "function";
+var isPlainObject = (val) => Object.prototype.toString.call(val) === "[object Object]";
 var hasOwn = (val, key) => Object.prototype.hasOwnProperty.call(val, key);
 
 // packages/myvue/reactivity/src/effect.ts
@@ -297,6 +299,7 @@ var ComputedRefImpl = class {
   constructor(getter, setter) {
     this.getter = getter;
     this.setter = setter;
+    this.__v_isRef = true;
     this.dep = void 0;
     this.effect = new ReactiveEffect(
       () => getter(),
@@ -328,6 +331,66 @@ function computed(getterOrOptions) {
   }
   return new ComputedRefImpl(getter, setter);
 }
+
+// packages/myvue/reactivity/src/apiWatch.ts
+function watch(source, callback, options) {
+  return doWatch(source, callback, options);
+}
+function doWatch(source, callback, { deep, immediate } = {}) {
+  let oldVal = void 0;
+  let getter;
+  let isMultiSource = false;
+  if (isRef(source)) {
+    getter = () => source.value;
+  } else if (isReactive(source)) {
+    getter = () => reactiveGetter(source, true);
+  } else if (isArray(source)) {
+    isMultiSource = true;
+    const getters = source.map((s) => {
+      if (isRef(s)) return () => s.value;
+      else if (isReactive(s)) return () => reactiveGetter(s, true);
+      else if (isFunction(s)) return s;
+    });
+    getter = () => getters.map((g) => g());
+  } else if (isFunction(source)) {
+    getter = source;
+  }
+  if (deep) {
+    const baseGetter = getter;
+    getter = () => traverse(baseGetter());
+  }
+  const scheduler = () => {
+    const newVal = effect2.run();
+    callback(newVal, oldVal);
+    oldVal = newVal;
+  };
+  const effect2 = new ReactiveEffect(() => getter(), scheduler);
+  if (immediate) {
+    const newVal = effect2.run();
+    if (isMultiSource) {
+      oldVal = new Array(newVal.length).fill(void 0);
+    }
+    callback(newVal, oldVal);
+    oldVal = newVal;
+  } else {
+    oldVal = effect2.run();
+  }
+}
+function traverse(value, seen = /* @__PURE__ */ new Set()) {
+  if (isObject(value) && !seen.has(value)) {
+    seen.add(value);
+    if (isPlainObject(value)) {
+      for (const key in value) {
+        traverse(value[key], seen);
+      }
+    }
+  }
+  return value;
+}
+function reactiveGetter(source, deep) {
+  if (deep === void 0) return traverse(source);
+  return deep ? traverse(source) : source;
+}
 export {
   ReactiveEffect,
   activeEffect,
@@ -336,8 +399,10 @@ export {
   createDep,
   effect,
   hasOwn,
+  isArray,
   isFunction,
   isObject,
+  isPlainObject,
   isReactive,
   isRef,
   isSymbol,
@@ -356,6 +421,7 @@ export {
   trackRefValue,
   trigger,
   triggerEffects,
-  triggerRefValue
+  triggerRefValue,
+  watch
 };
 //# sourceMappingURL=myvue.js.map

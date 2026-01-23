@@ -1,4 +1,4 @@
-import { reactive, effect, targetMap } from '../src'
+import { reactive, effect, targetMap, isReactive } from '../src'
 import { test, expect, describe, vi } from 'vitest'
 
 describe('reactivity/effect', () => {
@@ -66,6 +66,50 @@ describe('reactivity/effect', () => {
     expect(dummy).toBe(0)
     counter.nested.num = 8
     expect(dummy).toBe(8)
+  })
+
+  // effect 依赖收集仅发生在实际访问的属性路径上
+  test('lazy dependency collection-1', () => {
+    let dummy
+    const counter = reactive({ nested: { num: 0 } }) // counter 已经被包裹为 reactive, nested 是普通对象
+    const spy = vi.fn(() => {
+      dummy = counter.nested // nested 通过惰性递归被包裹为 reactive, 并且 counter.nested 被收集为依赖
+    })
+    effect(spy)
+
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(dummy).toEqual(counter.nested)
+
+    counter.nested.num = 8 // effect 不会再触发，因为 nested.num 没有被收集为依赖，只有 effect(() => counter.nested.num) 才会收集 nested.num
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(dummy).toEqual(counter.nested)
+  })
+
+  // effect 依赖收集仅发生在实际访问的属性路径上
+  test('lazy dependency collection-2', () => {
+    const obj = reactive({ a: { b: { c: 1 } } })
+    const spy1 = vi.fn(() => obj.a)
+    const spy2 = vi.fn(() => obj.a.b)
+    const spy3 = vi.fn(() => obj.a.b.c)
+
+    effect(spy1)
+    effect(spy2)
+    effect(spy3)
+
+    obj.a.b.c = 2
+    expect(spy1).toBeCalledTimes(1)
+    expect(spy2).toBeCalledTimes(1)
+    expect(spy3).toBeCalledTimes(2)
+
+    obj.a.b = { c: 3 }
+    expect(spy1).toBeCalledTimes(1)
+    expect(spy2).toBeCalledTimes(2)
+    expect(spy3).toBeCalledTimes(3)
+
+    obj.a = { b: { c: 4 } }
+    expect(spy1).toBeCalledTimes(2)
+    expect(spy2).toBeCalledTimes(3)
+    expect(spy3).toBeCalledTimes(4)
   })
 
   // effect 可以监视响应式对象属性的删除操作

@@ -40,6 +40,6 @@ export const toReactive = <T>(value: T) => {
   return isObject(value) ? reactive(value) : value
 }
 
-export const isReactive = (value: object) => {
+export const isReactive = (value: unknown) => {
   return !!(value && (value as Target)[ReactiveFlags.IS_REACTIVE])
 }
