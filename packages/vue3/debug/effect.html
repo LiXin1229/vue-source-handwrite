@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -11,70 +11,18 @@
     <script>
       const { createApp, reactive, effect } = Vue
 
-      const data = {
-        count: 10,
-        name: 'isomer',
+      function runningNotTrigger() {
+        const data = reactive({
+          count: 0,
+        })
+
+        effect(() => {
+          data.count++
+          console.log('effect 执行', data.count)
+        })
       }
 
-      const dataReactive = reactive(data)
-
-      // test1
-      // console.log('--- 开始注册 effect ---')
-
-      // function inner() {
-      //   console.log('[Inner] count * 2 =', dataReactive.count * 2)
-      // }
-
-      // function outer() {
-      //   effect(inner)
-      //   console.log('[Outer] count =', dataReactive.count)
-      // }
-
-      // effect(outer)
-
-      // console.log('--- 修改 count ---')
-      // dataReactive.count++
-
-      // test2
-      console.log('--- 收集依赖 ---')
-      // effect(() => {
-      //   console.log('data.count 1', dataReactive.count)
-      //   console.log('data.name', dataReactive.name)
-      // })
-
-      // effect(() => {
-      //   console.log('data.count 2', dataReactive.count)
-      // })
-
-      // console.log('targetMap: ', targetMap)
-
-      console.log('--- 触发依赖 ---')
-      // dataReactive.count = 2
-      dataReactive.name = 'LiXin'
-
-      console.log('--- 触发依赖后重新收集依赖 ---')
-      const state = reactive({
-        flag: true,
-        left: 'left',
-        right: 'right',
-      })
-
-      let count = 0
-
-      effect(() => {
-        console.log(`-- 触发第 ${++count} 次 --`)
-        state.flag ? console.log(state.left) : console.log(state.right)
-      })
-
-      setTimeout(() => {
-        state.flag = false
-
-        setTimeout(() => {
-          state.left = 'LEFT'
-        }, 2000)
-      }, 2000)
-
-      createApp().mount('#app')
+      runningNotTrigger()
     </script>
   </body>
 </html>

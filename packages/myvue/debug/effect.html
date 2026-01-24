@@ -116,12 +116,24 @@
         console.log(dummy)
       }
 
+      function runningNotTrigger() {
+        const data = reactive({
+          count: 0,
+        })
+
+        effect(() => {
+          data.count++
+          console.log('effect 执行', data.count)
+        })
+      }
+
       // observeDeleteOperations()
       // observeHasOperations()
       // notCollectRepeatedlyDeps()
       // handleBranchDeps()
       // handleBranchDeps2()
-      observeNestedProperties()
+      // observeNestedProperties()
+      runningNotTrigger()
     </script>
   </body>
 </html>

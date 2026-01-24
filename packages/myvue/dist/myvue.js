@@ -25,6 +25,9 @@ var ReactiveEffect = class {
     this._dirtyLevel = 4 /* Dirty */;
   }
   run() {
+    if (!this.active) {
+      return this.fn();
+    }
     this._dirtyLevel = 0 /* NotDirty */;
     let lastEffect = activeEffect;
     try {
@@ -36,6 +39,13 @@ var ReactiveEffect = class {
       postCleanEffect(this);
       activeEffect = lastEffect;
       this._runnings--;
+    }
+  }
+  stop() {
+    if (this.active) {
+      this.active = false;
+      preCleanEffect(this);
+      postCleanEffect(this);
     }
   }
   get dirty() {
@@ -57,16 +67,16 @@ function effect(fn, options) {
   runner.effect = _effect;
   return runner;
 }
-function preCleanEffect(effect2) {
-  effect2._depsLength = 0;
-  effect2._trackId++;
+function preCleanEffect(effect3) {
+  effect3._depsLength = 0;
+  effect3._trackId++;
 }
-function postCleanEffect(effect2) {
-  if (effect2._depsLength < effect2.deps.length) {
-    for (let i = effect2._depsLength; i < effect2.deps.length; i++) {
-      cleanupDepEffect(effect2.deps[i], effect2);
+function postCleanEffect(effect3) {
+  if (effect3._depsLength < effect3.deps.length) {
+    for (let i = effect3._depsLength; i < effect3.deps.length; i++) {
+      cleanupDepEffect(effect3.deps[i], effect3);
     }
-    effect2.deps.length = effect2._depsLength;
+    effect3.deps.length = effect3._depsLength;
   }
 }
 
@@ -96,19 +106,19 @@ function track(target, key) {
     trackEffect(activeEffect, dep);
   }
 }
-function trackEffect(effect2, dep) {
-  const currTrackId = effect2._trackId;
-  if (currTrackId !== dep.get(effect2)) {
-    const oldDep = effect2.deps[effect2._depsLength];
+function trackEffect(effect3, dep) {
+  const currTrackId = effect3._trackId;
+  if (currTrackId !== dep.get(effect3)) {
+    const oldDep = effect3.deps[effect3._depsLength];
     if (oldDep !== dep) {
       if (oldDep) {
-        cleanupDepEffect(oldDep, effect2);
+        cleanupDepEffect(oldDep, effect3);
       }
-      effect2.deps[effect2._depsLength++] = dep;
+      effect3.deps[effect3._depsLength++] = dep;
     } else {
-      effect2._depsLength++;
+      effect3._depsLength++;
     }
-    dep.set(effect2, effect2._trackId);
+    dep.set(effect3, effect3._trackId);
   }
 }
 function trigger(target, key, newVal, oldVal) {
@@ -121,19 +131,19 @@ function trigger(target, key, newVal, oldVal) {
   }
 }
 function triggerEffects(dep, dirtyLevel) {
-  for (const effect2 of dep.keys()) {
-    if (effect2._dirtyLevel < dirtyLevel) {
-      effect2._dirtyLevel = dirtyLevel;
+  for (const effect3 of dep.keys()) {
+    if (effect3._dirtyLevel < dirtyLevel) {
+      effect3._dirtyLevel = dirtyLevel;
     }
-    if (effect2._runnings === 0) {
-      if (effect2.scheduler) effect2.scheduler();
+    if (effect3._runnings === 0) {
+      if (effect3.scheduler) effect3.scheduler();
     }
   }
 }
-function cleanupDepEffect(dep, effect2) {
-  const currTrackId = effect2._trackId;
-  if (dep.get(effect2) !== void 0 && dep.get(effect2) !== currTrackId) {
-    dep.delete(effect2);
+function cleanupDepEffect(dep, effect3) {
+  const currTrackId = effect3._trackId;
+  if (dep.get(effect3) !== void 0 && dep.get(effect3) !== currTrackId) {
+    dep.delete(effect3);
     if (dep.size === 0) {
       dep.cleanup();
     }
@@ -359,22 +369,43 @@ function doWatch(source, callback, { deep, immediate } = {}) {
     const baseGetter = getter;
     getter = () => traverse(baseGetter());
   }
-  const scheduler = () => {
-    const newVal = effect2.run();
-    callback(newVal, oldVal);
-    oldVal = newVal;
+  let cleanup;
+  const onCleanup = (fn) => {
+    cleanup = () => {
+      fn();
+      cleanup = void 0;
+    };
   };
-  const effect2 = new ReactiveEffect(() => getter(), scheduler);
-  if (immediate) {
-    const newVal = effect2.run();
-    if (isMultiSource) {
-      oldVal = new Array(newVal.length).fill(void 0);
+  const scheduler = () => {
+    if (callback) {
+      const newVal = effect3.run();
+      if (cleanup) cleanup();
+      callback(newVal, oldVal, onCleanup);
+      oldVal = newVal;
+    } else {
+      effect3.run();
     }
-    callback(newVal, oldVal);
-    oldVal = newVal;
+  };
+  const effect3 = new ReactiveEffect(() => getter(), scheduler);
+  if (callback) {
+    if (immediate) {
+      const newVal = effect3.run();
+      if (isMultiSource) {
+        oldVal = new Array(newVal.length).fill(void 0);
+      }
+      callback(newVal, oldVal, onCleanup);
+      oldVal = newVal;
+    } else {
+      oldVal = effect3.run();
+    }
   } else {
-    oldVal = effect2.run();
+    effect3.run();
   }
+  const unwatch = () => {
+    effect3.stop();
+    if (cleanup) cleanup();
+  };
+  return unwatch;
 }
 function traverse(value, seen = /* @__PURE__ */ new Set()) {
   if (isObject(value) && !seen.has(value)) {
@@ -390,6 +421,9 @@ function traverse(value, seen = /* @__PURE__ */ new Set()) {
 function reactiveGetter(source, deep) {
   if (deep === void 0) return traverse(source);
   return deep ? traverse(source) : source;
+}
+function watchEffect(callback, options) {
+  return doWatch(callback, null, options);
 }
 export {
   ReactiveEffect,
@@ -422,6 +456,7 @@ export {
   trigger,
   triggerEffects,
   triggerRefValue,
-  watch
+  watch,
+  watchEffect
 };
 //# sourceMappingURL=myvue.js.map

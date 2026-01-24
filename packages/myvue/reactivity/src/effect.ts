@@ -30,6 +30,10 @@ export class ReactiveEffect<T = any> {
   ) {}
 
   run() {
+    if (!this.active) {
+      return this.fn()
+    }
+
     this._dirtyLevel = DirtyLevels.NotDirty // 执行时更新脏值
 
     let lastEffect = activeEffect
@@ -43,6 +47,14 @@ export class ReactiveEffect<T = any> {
       postCleanEffect(this)
       activeEffect = lastEffect
       this._runnings--
+    }
+  }
+
+  stop() {
+    if (this.active) {
+      this.active = false
+      preCleanEffect(this)
+      postCleanEffect(this)
     }
   }
 

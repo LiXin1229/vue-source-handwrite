@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
-import { ref, effect, reactive, watch, computed } from '../src'
+import { ref, effect, reactive, watch, computed, watchEffect } from '../src'
 
 describe('api: watch', () => {
   test('watch reactiveObj', async () => {
@@ -236,7 +236,6 @@ describe('api: watch', () => {
     expect(dummy).toMatchObject([1, 21])
   })
 
-  // TODO
   test('watching multiple sources: undefined initial values and immediate: true', async () => {
     const a = ref()
     const b = ref()
@@ -252,5 +251,96 @@ describe('api: watch', () => {
     )
     await Promise.resolve()
     expect(called).toBe(true)
+  })
+
+  test('watchEffect', async () => {
+    const state = reactive({ count: 0 })
+    let dummy
+    watchEffect(() => {
+      dummy = state.count
+    })
+    expect(dummy).toBe(0)
+
+    state.count++
+    await Promise.resolve()
+    expect(dummy).toBe(1)
+  })
+
+  test('stopping the watcher (effect)', async () => {
+    const state = reactive({ count: 0 })
+    let dummy
+    const stop = watchEffect(() => {
+      dummy = state.count
+    })
+    expect(dummy).toBe(0)
+
+    stop()
+    state.count++
+    await Promise.resolve()
+    // should not update
+    expect(dummy).toBe(0)
+  })
+
+  test('stopping the watcher (with source)', async () => {
+    const state = reactive({ count: 0 })
+    let dummy
+    const stop = watch(
+      () => state.count,
+      (count) => {
+        dummy = count
+      }
+    )
+
+    state.count++
+    await Promise.resolve()
+    expect(dummy).toBe(1)
+
+    stop()
+    state.count++
+    await Promise.resolve()
+    // should not update
+    expect(dummy).toBe(1)
+  })
+
+  test.skip('cleanup registration (effect)', async () => {
+    const state = reactive({ count: 0 })
+    const cleanup = vi.fn()
+    let dummy
+    const stop = watchEffect((onCleanup) => {
+      onCleanup(cleanup)
+      dummy = state.count
+    })
+    expect(dummy).toBe(0)
+
+    state.count++
+    await Promise.resolve()
+    expect(cleanup).toHaveBeenCalledTimes(1)
+    expect(dummy).toBe(1)
+
+    stop()
+    expect(cleanup).toHaveBeenCalledTimes(2)
+  })
+
+  test('cleanup registration (with source)', async () => {
+    const count = ref(0)
+    const cleanup = vi.fn()
+    let dummy
+    const stop = watch(count, (count, prevCount, onCleanup) => {
+      onCleanup(cleanup)
+      dummy = count
+    })
+
+    count.value++
+    await Promise.resolve()
+    expect(cleanup).toHaveBeenCalledTimes(0)
+    expect(dummy).toBe(1)
+
+    count.value++
+    await Promise.resolve()
+    expect(cleanup).toHaveBeenCalledTimes(1)
+    expect(dummy).toBe(2)
+
+    stop()
+    expect(cleanup).toHaveBeenCalledTimes(2)
   })
 })
