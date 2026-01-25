@@ -2,10 +2,15 @@ export const isObject = (val: unknown): val is object => val !== null && typeof 
 export const isArray = Array.isArray
 export const isSymbol = (val: unknown): val is symbol => typeof val === 'symbol'
 export const isFunction = (val: unknown): val is Function => typeof val === 'function'
-// export const isPlainObject = (val: unknown): val is object =>
-//   Object.prototype.toString.call(val) === '[object Object]'
+export const isString = (val: unknown): val is string => typeof val === 'string'
 export const isPlainObject = (val: unknown): val is Record<string, unknown> =>
   Object.prototype.toString.call(val) === '[object Object]'
 
 export const hasOwn = (val: object, key: string | symbol): key is keyof typeof val =>
   Object.prototype.hasOwnProperty.call(val, key)
+
+export const isOn = (key: string) =>
+  key.charCodeAt(0) === 111 /* o */ &&
+  key.charCodeAt(1) === 110 /* n */ &&
+  // uppercase letter
+  (key.charCodeAt(2) > 122 || key.charCodeAt(2) < 97)

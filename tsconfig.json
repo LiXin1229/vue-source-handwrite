@@ -14,7 +14,7 @@
     "paths": {
       "@myvue/*": ["packages/myvue/*/src"],
       "@bedding/*": ["packages/bedding/src/*/src"]
+      // "@vue/*": ["packages/vue3/core-3.4.23/packages/*/src"]
     }
-    // "types": ["vitest/globals"]
   }
 }

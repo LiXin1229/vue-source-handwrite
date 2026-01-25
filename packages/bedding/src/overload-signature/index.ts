@@ -43,3 +43,5 @@ const xBool = foo(true)
 console.log(xBool)
 
 const xRef = foo(new Ref(1))
+
+export {}

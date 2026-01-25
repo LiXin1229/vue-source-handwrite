@@ -15,8 +15,5 @@
       "cjs",
       "global"
     ]
-  },
-  "devDependencies": {
-    "vitest": "workspace:*"
   }
 }

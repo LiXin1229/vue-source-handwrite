@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Document</title>
+    <script src="../core-3.4.23/packages/vue/dist/vue.global.js"></script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script>
+      const { createRenderer, render, h } = Vue
+      // console.log(createRenderer)
+
+      const div = h('div', 'hello')
+      console.log(div)
+
+      // render(div, app)
+
+      const custRenderer = createRenderer({
+        createElement(type) {
+          console.log(type)
+          return document.createElement('h1')
+        },
+        setElementText(el, text) {
+          el.textContent = text
+        },
+        insert(el, container) {
+          container.appendChild(el)
+        },
+      })
+
+      custRenderer.render(div, app)
+    </script>
+  </body>
+</html>
