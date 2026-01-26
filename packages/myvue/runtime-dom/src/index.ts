@@ -1,11 +1,26 @@
 import { nodeOps } from './nodeOps'
 import { patchProp } from './patchProp'
 // import { createRenderer } from '@vue/runtime-core' // 展示使用 vue源码 的 createRenderer
+import {
+  createRenderer,
+  Renderer,
+  RendererElement,
+  RendererNode,
+  RendererOptions,
+  VNode,
+} from '@myvue/runtime-core'
 
-const rendererOptions = Object.assign({ patchProp }, nodeOps)
+const rendererOptions: RendererOptions<Node, Element> = Object.assign({ patchProp }, nodeOps)
 
 export { rendererOptions, patchProp }
+export * from '@myvue/runtime-core'
 
-export function render() {
-  // createRenderer(rendererOptions as any)
+let renderer: Renderer<Element>
+
+function ensureRenderer() {
+  return renderer || (renderer = createRenderer<Node, Element>(rendererOptions))
+}
+
+export function render(vnode: VNode, container: Element) {
+  return ensureRenderer().render(vnode, container)
 }

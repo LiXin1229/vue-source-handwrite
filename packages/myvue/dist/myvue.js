@@ -3,8 +3,27 @@ var isObject = (val) => val !== null && typeof val === "object";
 var isArray = Array.isArray;
 var isSymbol = (val) => typeof val === "symbol";
 var isFunction = (val) => typeof val === "function";
+var isString = (val) => typeof val === "string";
 var isPlainObject = (val) => Object.prototype.toString.call(val) === "[object Object]";
 var hasOwn = (val, key) => Object.prototype.hasOwnProperty.call(val, key);
+var isOn = (key) => key.charCodeAt(0) === 111 && key.charCodeAt(1) === 110 && // uppercase letter
+(key.charCodeAt(2) > 122 || key.charCodeAt(2) < 97);
+
+// packages/myvue/shared/src/shapeFlags.ts
+var ShapeFlags = /* @__PURE__ */ ((ShapeFlags2) => {
+  ShapeFlags2[ShapeFlags2["ELEMENT"] = 1] = "ELEMENT";
+  ShapeFlags2[ShapeFlags2["FUNCTIONAL_COMPONENT"] = 2] = "FUNCTIONAL_COMPONENT";
+  ShapeFlags2[ShapeFlags2["STATEFUL_COMPONENT"] = 4] = "STATEFUL_COMPONENT";
+  ShapeFlags2[ShapeFlags2["TEXT_CHILDREN"] = 8] = "TEXT_CHILDREN";
+  ShapeFlags2[ShapeFlags2["ARRAY_CHILDREN"] = 16] = "ARRAY_CHILDREN";
+  ShapeFlags2[ShapeFlags2["SLOTS_CHILDREN"] = 32] = "SLOTS_CHILDREN";
+  ShapeFlags2[ShapeFlags2["TELEPORT"] = 64] = "TELEPORT";
+  ShapeFlags2[ShapeFlags2["SUSPENSE"] = 128] = "SUSPENSE";
+  ShapeFlags2[ShapeFlags2["COMPONENT_SHOULD_KEEP_ALIVE"] = 256] = "COMPONENT_SHOULD_KEEP_ALIVE";
+  ShapeFlags2[ShapeFlags2["COMPONENT_KEPT_ALIVE"] = 512] = "COMPONENT_KEPT_ALIVE";
+  ShapeFlags2[ShapeFlags2["COMPONENT"] = 6] = "COMPONENT";
+  return ShapeFlags2;
+})(ShapeFlags || {});
 
 // packages/myvue/reactivity/src/effect.ts
 var activeEffect;
@@ -425,27 +444,261 @@ function reactiveGetter(source, deep) {
 function watchEffect(callback, options) {
   return doWatch(callback, null, options);
 }
+
+// packages/myvue/runtime-dom/src/nodeOps.ts
+var doc = typeof document !== "undefined" ? document : null;
+var nodeOps = {
+  // 将一个子节点插入到父节点中，可选地在某个“锚点”（anchor）之前插入
+  // anchor：可选的参考节点。如果提供，则 child 会插入到 anchor 之前；否则插到末尾（因为 insertBefore(..., null) 等价于 appendChild）
+  insert: (child, parent, anchor) => {
+    parent.insertBefore(child, anchor || null);
+  },
+  // 移除一个子节点
+  remove: (child) => {
+    const parent = child.parentNode;
+    if (parent) parent.removeChild(child);
+  },
+  // 创建一个 DOM 元素节点
+  createElement(type) {
+    return document.createElement(type);
+  },
+  // 创建一个文本节点
+  createText: (text) => doc.createTextNode(text),
+  // 更新文本节点内容
+  setText: (node, text) => {
+    node.nodeValue = text;
+  },
+  // 设置元素节点的全部文本内容
+  setElementText(el, text) {
+    el.textContent = text;
+  },
+  // 获取父节点
+  parentNode: (node) => node.parentNode
+};
+
+// packages/myvue/runtime-dom/src/modules/class.ts
+function patchClass(el, value) {
+  if (value === null) {
+    el.removeAttribute("class");
+  } else {
+    el.className = value;
+  }
+}
+
+// packages/myvue/runtime-dom/src/modules/style.ts
+function patchStyle(el, prev, next) {
+  const style = el.style;
+  if (next) {
+    if (prev) {
+      for (const key in prev) {
+        if (next[key] == null) {
+          style.setProperty(key, "");
+        }
+      }
+    }
+    for (const key in next) {
+      style[key] = next[key];
+    }
+  }
+}
+
+// packages/myvue/runtime-dom/src/modules/events.ts
+var veiKey = /* @__PURE__ */ Symbol("_vei");
+function patchEvent(el, rawName, prevValue, nextValue) {
+  const eventName = rawName.slice(2).toLowerCase();
+  const invokers = el[veiKey] || (el[veiKey] = {});
+  const existingInvoker = invokers[eventName];
+  if (nextValue) {
+    if (existingInvoker) {
+      existingInvoker.callback = nextValue;
+    } else {
+      const invoker = createInvoker(nextValue);
+      invokers[eventName] = invoker;
+      el.addEventListener(eventName, invoker);
+    }
+  } else if (existingInvoker) {
+    el.removeEventListener(eventName, existingInvoker);
+    invokers[eventName] = void 0;
+  }
+}
+function createInvoker(fn) {
+  const invoker = (e) => {
+    if (isArray(invoker.callback)) {
+      invoker.callback.forEach((cb) => cb(e));
+    } else {
+      invoker.callback(e);
+    }
+  };
+  invoker.callback = fn;
+  return invoker;
+}
+
+// packages/myvue/runtime-dom/src/modules/attrs.ts
+function patchAttr(el, key, value) {
+  if (value) {
+    el.setAttribute(key, value);
+  } else {
+    el.removeAttribute(key);
+  }
+}
+
+// packages/myvue/runtime-dom/src/patchProp.ts
+var patchProp = (el, key, prevValue, nextValue) => {
+  if (key === "class") {
+    return patchClass(el, nextValue);
+  } else if (key === "style") {
+    return patchStyle(el, prevValue, nextValue);
+  } else if (isOn(key)) {
+    patchEvent(el, key, prevValue, nextValue);
+  } else {
+    patchAttr(el, key, nextValue);
+  }
+};
+
+// packages/myvue/runtime-core/src/renderer.ts
+function createRenderer(options) {
+  const {
+    insert: hostInsert,
+    remove: hostRemove,
+    patchProp: hostPatchProp,
+    createElement: hostCreateElement,
+    createText: hostCreateText,
+    setText: hostSetText,
+    setElementText: hostSetElementText,
+    parentNode: hostParentNode
+  } = options;
+  const patch = (n1, n2, container) => {
+    if (n1 === n2) return;
+    if (n1 === null) {
+      mountElement(n2, container);
+    } else {
+    }
+  };
+  const mountElement = (vnode, container) => {
+    const { type, children, props, shapeFlag } = vnode;
+    let el = hostCreateElement(type);
+    if (props) {
+      for (const key in props) {
+        hostPatchProp(el, key, null, props[key]);
+      }
+    }
+    if (shapeFlag & 8 /* TEXT_CHILDREN */) {
+      hostSetElementText(el, children);
+    } else if (shapeFlag & 16 /* ARRAY_CHILDREN */) {
+      mountChildren(children, el);
+    }
+    hostInsert(el, container);
+  };
+  const mountChildren = (children, container) => {
+    for (const vnode of children) {
+      patch(null, vnode, container);
+    }
+  };
+  const render2 = (vnode, container) => {
+    if (vnode) {
+      patch(container._vnode ?? null, vnode, container);
+      container._vnode = vnode;
+    }
+  };
+  return {
+    render: render2
+  };
+}
+
+// packages/myvue/runtime-core/src/vnode.ts
+function isVNode(value) {
+  return value ? value.__v_isVNode === true : false;
+}
+function createVNode(type, props = null, children = null) {
+  const vnode = {
+    __v_isVNode: true,
+    type,
+    children,
+    props,
+    shapeFlag: 0,
+    key: props?.key,
+    el: null
+  };
+  if (isString(type)) vnode.shapeFlag |= 1 /* ELEMENT */;
+  else if (isObject(type)) vnode.shapeFlag |= 4 /* STATEFUL_COMPONENT */;
+  else if (isFunction(type)) vnode.shapeFlag |= 2 /* FUNCTIONAL_COMPONENT */;
+  if (children) {
+    if (isString(children)) vnode.shapeFlag |= 8 /* TEXT_CHILDREN */;
+    else if (isArray(children)) vnode.shapeFlag |= 16 /* ARRAY_CHILDREN */;
+    else if (isObject(children)) vnode.shapeFlag |= 32 /* SLOTS_CHILDREN */;
+    else if (isFunction(children)) {
+      vnode.shapeFlag |= 32 /* SLOTS_CHILDREN */;
+      vnode.children = { default: vnode.children };
+    } else {
+      vnode.shapeFlag |= 8 /* TEXT_CHILDREN */;
+      vnode.children = String(children);
+    }
+  }
+  return vnode;
+}
+
+// packages/myvue/runtime-core/src/h.ts
+function h(type, propsOrChildren, children) {
+  const l = arguments.length;
+  if (l === 2) {
+    if (isObject(propsOrChildren) && !Array.isArray(propsOrChildren)) {
+      if (isVNode(propsOrChildren)) {
+        return createVNode(type, null, [propsOrChildren]);
+      }
+      return createVNode(type, propsOrChildren);
+    } else {
+      return createVNode(type, null, propsOrChildren);
+    }
+  } else {
+    if (l > 3) {
+      children = Array.prototype.slice.call(arguments, 2);
+    } else if (l === 3 && isVNode(children)) {
+      children = [children];
+    }
+    return createVNode(type, propsOrChildren, children);
+  }
+}
+
+// packages/myvue/runtime-dom/src/index.ts
+var rendererOptions = Object.assign({ patchProp }, nodeOps);
+var renderer;
+function ensureRenderer() {
+  return renderer || (renderer = createRenderer(rendererOptions));
+}
+function render(vnode, container) {
+  return ensureRenderer().render(vnode, container);
+}
 export {
   ReactiveEffect,
+  ShapeFlags,
   activeEffect,
   cleanupDepEffect,
   computed,
   createDep,
+  createRenderer,
+  createVNode,
   effect,
+  h,
   hasOwn,
   isArray,
   isFunction,
   isObject,
+  isOn,
   isPlainObject,
   isReactive,
   isRef,
+  isString,
   isSymbol,
+  isVNode,
+  patchProp,
   postCleanEffect,
   preCleanEffect,
   proxyRefs,
   reactive,
   reactiveMap,
   ref,
+  render,
+  rendererOptions,
   targetMap,
   toReactive,
   toRef,
