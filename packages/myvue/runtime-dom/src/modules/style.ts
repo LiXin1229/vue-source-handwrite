@@ -1,3 +1,5 @@
+import { patchProp } from '../patchProp'
+
 type Style = Record<string, string> | null
 
 export function patchStyle(el: Element, prev: Style, next: Style) {
@@ -15,5 +17,7 @@ export function patchStyle(el: Element, prev: Style, next: Style) {
     for (const key in next) {
       style[key as any] = next[key]
     }
+  } else {
+    el.removeAttribute('style')
   }
 }

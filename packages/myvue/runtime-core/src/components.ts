@@ -6,3 +6,5 @@ interface ComponentOptions {
   setup?: (props: any, ctx: any) => (() => any) | void
   render?: () => any
 }
+
+export type Data = Record<string, unknown>

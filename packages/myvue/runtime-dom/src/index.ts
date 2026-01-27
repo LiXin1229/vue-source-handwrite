@@ -12,7 +12,7 @@ import {
 
 const rendererOptions: RendererOptions<Node, Element> = Object.assign({ patchProp }, nodeOps)
 
-export { rendererOptions, patchProp }
+export { rendererOptions, patchProp, nodeOps }
 export * from '@myvue/runtime-core'
 
 let renderer: Renderer<Element>

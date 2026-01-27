@@ -1,4 +1,5 @@
 // packages/myvue/shared/src/general.ts
+var EMPTY_OBJ = {};
 var isObject = (val) => val !== null && typeof val === "object";
 var isArray = Array.isArray;
 var isSymbol = (val) => typeof val === "symbol";
@@ -24,6 +25,47 @@ var ShapeFlags = /* @__PURE__ */ ((ShapeFlags2) => {
   ShapeFlags2[ShapeFlags2["COMPONENT"] = 6] = "COMPONENT";
   return ShapeFlags2;
 })(ShapeFlags || {});
+
+// packages/myvue/shared/src/runtime-test.ts
+var TestNodeTypes = /* @__PURE__ */ ((TestNodeTypes2) => {
+  TestNodeTypes2["TEXT"] = "text";
+  TestNodeTypes2["ELEMENT"] = "element";
+  TestNodeTypes2["COMMENT"] = "comment";
+  return TestNodeTypes2;
+})(TestNodeTypes || {});
+var NodeOpTypes = /* @__PURE__ */ ((NodeOpTypes2) => {
+  NodeOpTypes2["CREATE"] = "create";
+  NodeOpTypes2["INSERT"] = "insert";
+  NodeOpTypes2["REMOVE"] = "remove";
+  NodeOpTypes2["SET_TEXT"] = "setText";
+  NodeOpTypes2["SET_ELEMENT_TEXT"] = "setElementText";
+  NodeOpTypes2["PATCH"] = "patch";
+  return NodeOpTypes2;
+})(NodeOpTypes || {});
+function serialize(node, indent = 0, depth = 0) {
+  if (node.type === "element" /* ELEMENT */) {
+    return serializeElement(node, indent, depth);
+  } else {
+    return serializeText(node, indent, depth);
+  }
+}
+function serializeInner(node, indent = 0, depth = 0) {
+  const newLine = indent ? `
+` : ``;
+  return node.children.length ? newLine + node.children.map((c) => serialize(c, indent, depth + 1)).join(newLine) + newLine : ``;
+}
+function serializeElement(node, indent, depth) {
+  const props = Object.keys(node.props).map((key) => {
+    const value = node.props[key];
+    return isOn(key) || value == null ? `` : value === `` ? key : `${key}=${JSON.stringify(value)}`;
+  }).filter(Boolean).join(" ");
+  const padding = indent ? ` `.repeat(indent).repeat(depth) : ``;
+  return `${padding}<${node.tag}${props ? ` ${props}` : ``}>${serializeInner(node, indent, depth)}${padding}</${node.tag}>`;
+}
+function serializeText(node, indent, depth) {
+  const padding = indent ? ` `.repeat(indent).repeat(depth) : ``;
+  return padding + (node.type === "comment" /* COMMENT */ ? `<!--${node.text}-->` : node.text);
+}
 
 // packages/myvue/reactivity/src/effect.ts
 var activeEffect;
@@ -499,6 +541,8 @@ function patchStyle(el, prev, next) {
     for (const key in next) {
       style[key] = next[key];
     }
+  } else {
+    el.removeAttribute("style");
   }
 }
 
@@ -555,59 +599,12 @@ var patchProp = (el, key, prevValue, nextValue) => {
   }
 };
 
-// packages/myvue/runtime-core/src/renderer.ts
-function createRenderer(options) {
-  const {
-    insert: hostInsert,
-    remove: hostRemove,
-    patchProp: hostPatchProp,
-    createElement: hostCreateElement,
-    createText: hostCreateText,
-    setText: hostSetText,
-    setElementText: hostSetElementText,
-    parentNode: hostParentNode
-  } = options;
-  const patch = (n1, n2, container) => {
-    if (n1 === n2) return;
-    if (n1 === null) {
-      mountElement(n2, container);
-    } else {
-    }
-  };
-  const mountElement = (vnode, container) => {
-    const { type, children, props, shapeFlag } = vnode;
-    let el = hostCreateElement(type);
-    if (props) {
-      for (const key in props) {
-        hostPatchProp(el, key, null, props[key]);
-      }
-    }
-    if (shapeFlag & 8 /* TEXT_CHILDREN */) {
-      hostSetElementText(el, children);
-    } else if (shapeFlag & 16 /* ARRAY_CHILDREN */) {
-      mountChildren(children, el);
-    }
-    hostInsert(el, container);
-  };
-  const mountChildren = (children, container) => {
-    for (const vnode of children) {
-      patch(null, vnode, container);
-    }
-  };
-  const render2 = (vnode, container) => {
-    if (vnode) {
-      patch(container._vnode ?? null, vnode, container);
-      container._vnode = vnode;
-    }
-  };
-  return {
-    render: render2
-  };
-}
-
 // packages/myvue/runtime-core/src/vnode.ts
 function isVNode(value) {
   return value ? value.__v_isVNode === true : false;
+}
+function isSameVNodeType(n1, n2) {
+  return n1.type === n2.type && n1.key === n2.key;
 }
 function createVNode(type, props = null, children = null) {
   const vnode = {
@@ -635,6 +632,117 @@ function createVNode(type, props = null, children = null) {
     }
   }
   return vnode;
+}
+
+// packages/myvue/runtime-core/src/renderer.ts
+function createRenderer(options) {
+  const {
+    insert: hostInsert,
+    remove: hostRemove,
+    patchProp: hostPatchProp,
+    createElement: hostCreateElement,
+    createText: hostCreateText,
+    setText: hostSetText,
+    setElementText: hostSetElementText,
+    parentNode: hostParentNode
+  } = options;
+  const patch = (n1, n2, container) => {
+    if (n1 === n2) return;
+    if (n1 && !isSameVNodeType(n1, n2)) {
+      unmount(n1);
+      n1 = null;
+    }
+    processElement(n1, n2, container);
+  };
+  const processElement = (n1, n2, container) => {
+    if (n1 === null) {
+      mountElement(n2, container);
+    } else {
+      patchElement(n1, n2, container);
+    }
+  };
+  const mountElement = (vnode, container) => {
+    const { type, children, props, shapeFlag } = vnode;
+    const el = vnode.el = hostCreateElement(type);
+    if (props) {
+      for (const key in props) {
+        hostPatchProp(el, key, null, props[key]);
+      }
+    }
+    if (shapeFlag & 8 /* TEXT_CHILDREN */) {
+      hostSetElementText(el, children);
+    } else if (shapeFlag & 16 /* ARRAY_CHILDREN */) {
+      mountChildren(children, el);
+    }
+    hostInsert(el, container);
+  };
+  const patchElement = (n1, n2, container) => {
+    const el = n2.el = n1.el;
+    const oldProps = n1.props ?? EMPTY_OBJ;
+    const newProps = n2.props ?? EMPTY_OBJ;
+    patchProps(el, oldProps, newProps);
+    patchChildren(n1, n2, el);
+  };
+  const patchProps = (el, oldProps, newProps) => {
+    for (const key in newProps) {
+      hostPatchProp(el, key, oldProps[key], newProps[key]);
+    }
+    for (const key in oldProps) {
+      if (!(key in newProps)) {
+        hostPatchProp(el, key, oldProps[key], null);
+      }
+    }
+  };
+  const patchChildren = (n1, n2, container) => {
+    const c1 = n1.children;
+    const c2 = n2.children;
+    const prevShapeFlag = n1.shapeFlag;
+    const shapeFlag = n2.shapeFlag;
+    if (shapeFlag & 8 /* TEXT_CHILDREN */) {
+      if (prevShapeFlag & 16 /* ARRAY_CHILDREN */) {
+        unmountChildren(c1, container);
+        hostSetElementText(container, c2);
+      }
+    } else {
+      if (prevShapeFlag & 16 /* ARRAY_CHILDREN */) {
+        if (shapeFlag & 16 /* ARRAY_CHILDREN */) {
+        } else {
+          unmountChildren(c1, container);
+        }
+      } else {
+        if (prevShapeFlag & 8 /* TEXT_CHILDREN */) {
+          hostSetElementText(container, "");
+        }
+        mountChildren(c2, container);
+      }
+    }
+  };
+  const mountChildren = (children, container) => {
+    for (const vnode of children) {
+      patch(null, vnode, container);
+    }
+  };
+  const unmountChildren = (children, container) => {
+    for (let i = 0; i < children.length; i++) {
+      unmount(children[i]);
+    }
+  };
+  const unmount = (vnode) => {
+    if (vnode.el) hostRemove(vnode.el);
+  };
+  const render2 = (vnode, container) => {
+    if (vnode === null) {
+      if (container._vnode) {
+        unmount(container._vnode);
+      }
+    } else {
+      patch(container._vnode ?? null, vnode, container);
+    }
+    container._vnode = vnode;
+  };
+  return {
+    render: render2
+  };
 }
 
 // packages/myvue/runtime-core/src/h.ts
@@ -669,8 +777,11 @@ function render(vnode, container) {
   return ensureRenderer().render(vnode, container);
 }
 export {
+  EMPTY_OBJ,
+  NodeOpTypes,
   ReactiveEffect,
   ShapeFlags,
+  TestNodeTypes,
   activeEffect,
   cleanupDepEffect,
   computed,
@@ -687,9 +798,11 @@ export {
   isPlainObject,
   isReactive,
   isRef,
+  isSameVNodeType,
   isString,
   isSymbol,
   isVNode,
+  nodeOps,
   patchProp,
   postCleanEffect,
   preCleanEffect,
@@ -699,6 +812,8 @@ export {
   ref,
   render,
   rendererOptions,
+  serialize,
+  serializeInner,
   targetMap,
   toReactive,
   toRef,

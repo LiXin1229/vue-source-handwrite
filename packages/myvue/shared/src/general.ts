@@ -1,3 +1,5 @@
+export const EMPTY_OBJ: { readonly [key: string]: any } = {}
+
 export const isObject = (val: unknown): val is object => val !== null && typeof val === 'object'
 export const isArray = Array.isArray
 export const isSymbol = (val: unknown): val is symbol => typeof val === 'symbol'
