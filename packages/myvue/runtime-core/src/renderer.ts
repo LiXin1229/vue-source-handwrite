@@ -29,7 +29,12 @@ export interface Renderer<HostElement = RendererElement> {
 }
 
 // 根据新旧 VNode 的类型和差异，执行最小化的 DOM 操作
-type PatchFn = (n1: VNode | null, n2: VNode, container: RendererElement) => void
+type PatchFn = (
+  n1: VNode | null,
+  n2: VNode,
+  container: RendererElement,
+  anchor?: RendererNode | null
+) => void
 
 // 重载（HostNode 与 HostElement 为具体平台的真实类型）
 export function createRenderer<HostNode = RendererNode, HostElement = RendererElement>(
@@ -54,7 +59,7 @@ export function createRenderer(
   // n1 == null → 执行 挂载（mount）
   // n1 != null 且 n1.type === n2.type → 执行 更新（update）
   // n1.type !== n2.type → 卸载旧节点 + 挂载新节点
-  const patch: PatchFn = (n1, n2, container) => {
+  const patch: PatchFn = (n1, n2, container, anchor = null) => {
     if (n1 === n2) return
 
     if (n1 && !isSameVNodeType(n1, n2)) {
@@ -62,18 +67,23 @@ export function createRenderer(
       n1 = null
     }
 
-    processElement(n1, n2, container) // 处理 Element 类型
+    processElement(n1, n2, container, anchor) // 处理 Element 类型
   }
 
-  const processElement = (n1: VNode | null, n2: VNode, container: RendererElement) => {
+  const processElement = (
+    n1: VNode | null,
+    n2: VNode,
+    container: RendererElement,
+    anchor: RendererNode | null
+  ) => {
     if (n1 === null) {
-      mountElement(n2, container) // 挂载
+      mountElement(n2, container, anchor) // 挂载
     } else {
       patchElement(n1, n2, container) // 更新
     }
   }
 
-  const mountElement = (vnode: VNode, container: RendererElement) => {
+  const mountElement = (vnode: VNode, container: RendererElement, anchor: RendererNode | null) => {
     const { type, children, props, shapeFlag } = vnode
     const el: RendererElement = (vnode.el = hostCreateElement(type as string))
 
@@ -92,7 +102,7 @@ export function createRenderer(
       mountChildren(children as VNodeArrayChildren, el)
     }
 
-    hostInsert(el, container)
+    hostInsert(el, container, anchor)
   }
 
   // render(h('p', { style: { color: 'red' } }, 'hello'), root) -> render(h('p', { a: 1 }, 'hello'), root)
@@ -103,7 +113,7 @@ export function createRenderer(
     // 更新属性: { style: { color: 'red' } -> { a: 1 }
     patchProps(el!, oldProps, newProps)
     // 更新 children
-    patchChildren(n1, n2, el!)
+    patchChildren(n1, n2, el!, null)
   }
 
   const patchProps = (el: RendererElement, oldProps: Data, newProps: Data) => {
@@ -117,7 +127,12 @@ export function createRenderer(
     }
   }
 
-  const patchChildren = (n1: VNode, n2: VNode, container: RendererElement) => {
+  const patchChildren = (
+    n1: VNode,
+    n2: VNode,
+    container: RendererElement,
+    anchor: RendererNode | null
+  ) => {
     const c1 = n1.children
     const c2 = n2.children
 
@@ -141,6 +156,7 @@ export function createRenderer(
       if (prevShapeFlag & ShapeFlags.ARRAY_CHILDREN) {
         if (shapeFlag & ShapeFlags.ARRAY_CHILDREN) {
           // 新旧数组间的 Diff
+          patchKeyedChildren(c1 as VNode[], c2 as VNode[], container, anchor)
         } else {
           // 老的是数组，新的是空
           unmountChildren(c1 as VNode[], container)
@@ -152,6 +168,106 @@ export function createRenderer(
         }
         // 新的是数组 -> 挂载
         mountChildren(c2 as VNodeArrayChildren, container)
+      }
+    }
+  }
+
+  const patchKeyedChildren = (
+    c1: VNode[],
+    c2: VNode[],
+    container: RendererElement,
+    parentAnchor: RendererNode | null
+  ) => {
+    let i = 0
+    let e1 = c1.length - 1 // 旧子数组尾下标
+    let e2 = c2.length - 1 // 新子数组尾下标
+
+    // 从头开始比较
+    while (i <= e1 && i <= e2) {
+      if (isSameVNodeType(c1[i], c2[i])) {
+        patch(c1[i], c2[i], container)
+      } else {
+        break
+      }
+      i++
+    }
+
+    // 比较头部中断后再从尾开始比较
+    while (i <= e1 && i <= e2) {
+      if (isSameVNodeType(c1[e1], c2[e2])) {
+        patch(c1[e1], c2[e2], container)
+      } else {
+        break
+      }
+      e1--
+      e2--
+    }
+
+    // append                 prepend
+    // 老  [a, b, c]          老  [a, b]
+    // 新  [a, b, d, e]       新  [c, a, b]
+    //           i                i
+    //        e1 e2            e1 e2
+    if (i > e1) {
+      if (i <= e2) {
+        let nextPos = e2 + 1
+        let anchor = c2[nextPos]?.el // anchor 存在则为 prepend
+        // console.log(anchor)
+        while (i <= e2) {
+          patch(null, c2[i], container, anchor)
+          i++
+        }
+      }
+    }
+    // remove from beginning   remove from end
+    // 老  [1, 2, 3, 4, 5]     老  [1, 2, 3, 4, 5]
+    // 新  [3, 4, 5]           新  [1, 2, 3]
+    //     i                                i
+    //  e2    e1                         e2    e1
+    else if (i > e2) {
+      while (i <= e1) {
+        unmount(c1[i])
+        i++
+      }
+    }
+    // 剩下乱序数组
+    // [i ... e1 + 1]: a b [c d e] f g
+    // [i ... e2 + 1]: a b [e d c h] f g
+    // i = 2, e1 = 4, e2 = 5
+    else {
+      const s1 = i // 旧数组开始下标
+      const s2 = i // 新数组开始下标
+
+      const keyToNewIndexMap = new Map<PropertyKey, number>() // 新节点 key 到其索引位置的 Map
+      for (let i = s2; i <= e2; i++) {
+        keyToNewIndexMap.set(c2[i].key, i)
+      }
+
+      // 卸载只在旧数组中出现的节点，若在新数组中出现则递归更新
+      for (let i = s1; i <= e1; i++) {
+        const prevChild = c1[i]
+        const newIndex = keyToNewIndexMap.get(prevChild.key)
+        if (newIndex === undefined) {
+          unmount(prevChild)
+        } else {
+          patch(prevChild, c2[newIndex], container)
+        }
+      }
+
+      let toBePatched = e2 - s2 + 1 // 待插入的元素
+      // 在新数组中调整已有DOM的位置，并且创建新的节点
+      for (let i = toBePatched - 1; i >= 0; i--) {
+        const nextIndex = s2 + i
+        const nextChild = c2[nextIndex]
+        const anchor = c2[nextIndex + 1]?.el
+
+        if (nextChild?.el === null) {
+          // 没有对应真实DOM，需要创建再插入
+          patch(null, nextChild, container, anchor)
+        } else {
+          // 继续倒序插入已有DOM元素 （移动已有节点）
+          hostInsert(nextChild.el, container, anchor)
+        }
       }
     }
   }

@@ -3,7 +3,7 @@ import { RendererElement, RendererNode } from './renderer'
 import { Component } from './components'
 
 export type VNodeProps = {
-  key?: string | number | symbol
+  key?: PropertyKey
   ref_for?: boolean
   ref_key?: string
 }
@@ -24,7 +24,7 @@ export interface VNode<
   children: VNodeChildren
   props: (VNodeProps & ExtraProps) | null
   shapeFlag: number
-  key: string | number | symbol | null
+  key: PropertyKey
   el: HostNode | null
 }
 
