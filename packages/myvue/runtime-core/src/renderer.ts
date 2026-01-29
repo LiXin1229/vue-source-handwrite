@@ -1,6 +1,7 @@
 import { EMPTY_OBJ, isString, ShapeFlags } from '@myvue/shared'
 import { isSameVNodeType, VNode, VNodeArrayChildren } from './vnode'
 import { Data } from './components'
+import { getSequence } from './getSequence'
 
 export interface RendererNode {
   [key: string]: any
@@ -243,6 +244,14 @@ export function createRenderer(
         keyToNewIndexMap.set(c2[i].key, i)
       }
 
+      let toBePatched = e2 - s2 + 1 // 待插入的元素
+
+      // 旧乱序区间 [C, D, E]
+      // 新乱序区间 [E, C, D, H]
+      // newIndexToOldIndexMap = [3, 1, 2, 0]  最长递增子序列对应的下标 [1, 2] 为 [C, D]
+      const newIndexToOldIndexMap = new Array(toBePatched) // 记录「新乱序区中每个节点」在「旧乱序区」中的原始索引位置（+1）
+      for (i = 0; i < toBePatched; i++) newIndexToOldIndexMap[i] = 0 // Array().fill 可能触发旧版本V8引擎陷阱
+
       // 卸载只在旧数组中出现的节点，若在新数组中出现则递归更新
       for (let i = s1; i <= e1; i++) {
         const prevChild = c1[i]
@@ -250,11 +259,14 @@ export function createRenderer(
         if (newIndex === undefined) {
           unmount(prevChild)
         } else {
+          newIndexToOldIndexMap[newIndex - s2] = i + 1 // 0 代表新节点
           patch(prevChild, c2[newIndex], container)
         }
       }
 
-      let toBePatched = e2 - s2 + 1 // 待插入的元素
+      const increasingNewIndexSequence = getSequence(newIndexToOldIndexMap) // [1, 2]
+      let j = increasingNewIndexSequence.length - 1
+
       // 在新数组中调整已有DOM的位置，并且创建新的节点
       for (let i = toBePatched - 1; i >= 0; i--) {
         const nextIndex = s2 + i
@@ -265,8 +277,13 @@ export function createRenderer(
           // 没有对应真实DOM，需要创建再插入
           patch(null, nextChild, container, anchor)
         } else {
-          // 继续倒序插入已有DOM元素 （移动已有节点）
-          hostInsert(nextChild.el, container, anchor)
+          if (j >= 0 && i === increasingNewIndexSequence[j]) {
+            // i 在递增子序列下标中直接跳过
+            j--
+          } else {
+            // 继续倒序插入已有DOM元素 （移动已有节点）
+            hostInsert(nextChild.el, container, anchor)
+          }
         }
       }
     }

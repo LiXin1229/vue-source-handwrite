@@ -183,7 +183,7 @@ describe('reactivity/effect', () => {
         count++
 
         for (const [effect, trackId] of depsMap.entries()) {
-          console.log('effect === callback', effect.fn === callback)
+          // console.log('effect === callback', effect.fn === callback)
           expect(effect.fn).toBe(callback)
         }
       }
@@ -210,7 +210,7 @@ describe('reactivity/effect', () => {
         count++
 
         for (const [effect, trackId] of depsMap.entries()) {
-          console.log('effect === callback', effect.fn === callback)
+          // console.log('effect === callback', effect.fn === callback)
           expect(effect.fn).toBe(callback)
         }
       }
@@ -237,7 +237,7 @@ describe('reactivity/effect', () => {
         count++
 
         for (const [effect, trackId] of depsMap.entries()) {
-          console.log('effect === callback', effect.fn === callback)
+          // console.log('effect === callback', effect.fn === callback)
           expect(effect.fn).toBe(callback)
         }
       }
@@ -264,7 +264,7 @@ describe('reactivity/effect', () => {
         count++
 
         for (const [effect, trackId] of depsMap.entries()) {
-          console.log('effect === callback', effect.fn === callback)
+          // console.log('effect === callback', effect.fn === callback)
           expect(effect.fn).toBe(callback)
         }
       }
