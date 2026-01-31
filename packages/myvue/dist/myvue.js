@@ -600,6 +600,8 @@ var patchProp = (el, key, prevValue, nextValue) => {
 };
 
 // packages/myvue/runtime-core/src/vnode.ts
+var Text = /* @__PURE__ */ Symbol.for("v-txt");
+var Fragment = /* @__PURE__ */ Symbol.for("v-fgt");
 function isVNode(value) {
   return value ? value.__v_isVNode === true : false;
 }
@@ -634,6 +636,67 @@ function createVNode(type, props = null, children = null) {
   return vnode;
 }
 
+// packages/myvue/runtime-core/src/getSequence.ts
+function getSequence(nums) {
+  const prevIndexMap = nums.slice();
+  const res = [0];
+  for (let i2 = 1; i2 < nums.length; i2++) {
+    const curr = nums[i2];
+    if (curr !== 0) {
+      const lastIndex = res[res.length - 1];
+      if (nums[lastIndex] < curr) {
+        prevIndexMap[i2] = lastIndex;
+        res.push(i2);
+      } else {
+        const insertIndex = binarySearch(curr);
+        if (curr < nums[res[insertIndex]]) {
+          if (insertIndex > 0) prevIndexMap[i2] = res[insertIndex - 1];
+          res[insertIndex] = i2;
+        }
+      }
+    }
+  }
+  let i = res.length;
+  let last = res[i - 1];
+  while (i-- > 0) {
+    res[i] = last;
+    last = prevIndexMap[last];
+  }
+  return res;
+  function binarySearch(target) {
+    let left = 0;
+    let right = res.length - 1;
+    let mid;
+    while (left <= right) {
+      mid = left + right >> 1;
+      if (target <= nums[res[mid]]) {
+        right = mid - 1;
+      } else {
+        left = mid + 1;
+      }
+    }
+    return left;
+  }
+}
+
+// packages/myvue/runtime-core/src/scheduler.ts
+var queue = [];
+var isFlushing = false;
+function queueJob(job) {
+  if (!queue.includes(job)) {
+    queue.push(job);
+  }
+  if (!isFlushing) {
+    isFlushing = true;
+    Promise.resolve().then(flushJobs);
+  }
+}
+function flushJobs() {
+  queue.forEach((job) => job());
+  queue.length = 0;
+  isFlushing = false;
+}
+
 // packages/myvue/runtime-core/src/renderer.ts
 function createRenderer(options) {
   const {
@@ -646,22 +709,36 @@ function createRenderer(options) {
     setElementText: hostSetElementText,
     parentNode: hostParentNode
   } = options;
-  const patch = (n1, n2, container) => {
+  const patch = (n1, n2, container, anchor = null) => {
     if (n1 === n2) return;
     if (n1 && !isSameVNodeType(n1, n2)) {
       unmount(n1);
       n1 = null;
     }
-    processElement(n1, n2, container);
+    const { type, shapeFlag } = n2;
+    switch (type) {
+      case Text:
+        processText(n1, n2, container, anchor);
+        break;
+      case Fragment:
+        processFragment(n1, n2, container, anchor);
+        break;
+      default:
+        if (shapeFlag & 1 /* ELEMENT */) {
+          processElement(n1, n2, container, anchor);
+        } else if (shapeFlag & 6 /* COMPONENT */) {
+          processComponent(n1, n2, container, anchor);
+        }
+    }
   };
-  const processElement = (n1, n2, container) => {
+  const processElement = (n1, n2, container, anchor) => {
     if (n1 === null) {
-      mountElement(n2, container);
+      mountElement(n2, container, anchor);
     } else {
       patchElement(n1, n2, container);
     }
   };
-  const mountElement = (vnode, container) => {
+  const mountElement = (vnode, container, anchor) => {
     const { type, children, props, shapeFlag } = vnode;
     const el = vnode.el = hostCreateElement(type);
     if (props) {
@@ -674,14 +751,14 @@ function createRenderer(options) {
     } else if (shapeFlag & 16 /* ARRAY_CHILDREN */) {
       mountChildren(children, el);
     }
-    hostInsert(el, container);
+    hostInsert(el, container, anchor);
   };
   const patchElement = (n1, n2, container) => {
     const el = n2.el = n1.el;
     const oldProps = n1.props ?? EMPTY_OBJ;
     const newProps = n2.props ?? EMPTY_OBJ;
     patchProps(el, oldProps, newProps);
-    patchChildren(n1, n2, el);
+    patchChildren(n1, n2, el, null);
   };
   const patchProps = (el, oldProps, newProps) => {
     for (const key in newProps) {
@@ -693,7 +770,60 @@ function createRenderer(options) {
       }
     }
   };
-  const patchChildren = (n1, n2, container) => {
+  const processText = (n1, n2, container, anchor) => {
+    if (n1 === null) {
+      n2.el = hostCreateText(n2.children);
+      hostInsert(n2.el, container, anchor);
+    } else {
+      n2.el = n1.el;
+      if (n2.children !== n1.children) {
+        hostSetElementText(n2.el, n2.children);
+      }
+    }
+  };
+  const processFragment = (n1, n2, container, anchor) => {
+    if (n1 === null) {
+      mountChildren(n2.children, container);
+    } else {
+      patchChildren(n1, n2, container, anchor);
+    }
+  };
+  const processComponent = (n1, n2, container, anchor) => {
+    if (n1 === null) {
+      mountComponent(n2, container, anchor);
+    }
+  };
+  const mountComponent = (vnode, container, anchor) => {
+    const { render: render3 = () => {
+    }, data = () => ({}) } = vnode.type;
+    const state = reactive(data());
+    const instance = {
+      state,
+      vnode,
+      subTree: null,
+      isMounted: false,
+      update: null
+    };
+    const componentFn = () => {
+      if (!instance.isMounted) {
+        const subTree = render3.call(state, state);
+        patch(null, subTree, container, anchor);
+        instance.subTree = subTree;
+        instance.isMounted = true;
+      } else {
+        const subTree = render3.call(state, state);
+        patch(instance.subTree, subTree, container, anchor);
+        instance.subTree = subTree;
+      }
+    };
+    const update = () => {
+      effect3.run();
+    };
+    instance.update = update;
+    const effect3 = new ReactiveEffect(componentFn, () => queueJob(update));
+    update();
+  };
+  const patchChildren = (n1, n2, container, anchor) => {
     const c1 = n1.children;
     const c2 = n2.children;
     const prevShapeFlag = n1.shapeFlag;
@@ -701,11 +831,14 @@ function createRenderer(options) {
     if (shapeFlag & 8 /* TEXT_CHILDREN */) {
       if (prevShapeFlag & 16 /* ARRAY_CHILDREN */) {
         unmountChildren(c1, container);
+      }
+      if (c2 !== c1) {
         hostSetElementText(container, c2);
       }
     } else {
       if (prevShapeFlag & 16 /* ARRAY_CHILDREN */) {
         if (shapeFlag & 16 /* ARRAY_CHILDREN */) {
+          patchKeyedChildren(c1, c2, container, anchor);
         } else {
           unmountChildren(c1, container);
         }
@@ -713,7 +846,80 @@ function createRenderer(options) {
         if (prevShapeFlag & 8 /* TEXT_CHILDREN */) {
           hostSetElementText(container, "");
         }
-        mountChildren(c2, container);
+        mountChildren(c2 ?? [], container);
+      }
+    }
+  };
+  const patchKeyedChildren = (c1, c2, container, parentAnchor) => {
+    let i = 0;
+    let e1 = c1.length - 1;
+    let e2 = c2.length - 1;
+    while (i <= e1 && i <= e2) {
+      if (isSameVNodeType(c1[i], c2[i])) {
+        patch(c1[i], c2[i], container);
+      } else {
+        break;
+      }
+      i++;
+    }
+    while (i <= e1 && i <= e2) {
+      if (isSameVNodeType(c1[e1], c2[e2])) {
+        patch(c1[e1], c2[e2], container);
+      } else {
+        break;
+      }
+      e1--;
+      e2--;
+    }
+    if (i > e1) {
+      if (i <= e2) {
+        let nextPos = e2 + 1;
+        let anchor = c2[nextPos]?.el;
+        while (i <= e2) {
+          patch(null, c2[i], container, anchor);
+          i++;
+        }
+      }
+    } else if (i > e2) {
+      while (i <= e1) {
+        unmount(c1[i]);
+        i++;
+      }
+    } else {
+      const s1 = i;
+      const s2 = i;
+      const keyToNewIndexMap = /* @__PURE__ */ new Map();
+      for (let i2 = s2; i2 <= e2; i2++) {
+        keyToNewIndexMap.set(c2[i2].key, i2);
+      }
+      let toBePatched = e2 - s2 + 1;
+      const newIndexToOldIndexMap = new Array(toBePatched);
+      for (i = 0; i < toBePatched; i++) newIndexToOldIndexMap[i] = 0;
+      for (let i2 = s1; i2 <= e1; i2++) {
+        const prevChild = c1[i2];
+        const newIndex = keyToNewIndexMap.get(prevChild.key);
+        if (newIndex === void 0) {
+          unmount(prevChild);
+        } else {
+          newIndexToOldIndexMap[newIndex - s2] = i2 + 1;
+          patch(prevChild, c2[newIndex], container);
+        }
+      }
+      const increasingNewIndexSequence = getSequence(newIndexToOldIndexMap);
+      let j = increasingNewIndexSequence.length - 1;
+      for (let i2 = toBePatched - 1; i2 >= 0; i2--) {
+        const nextIndex = s2 + i2;
+        const nextChild = c2[nextIndex];
+        const anchor = c2[nextIndex + 1]?.el;
+        if (nextChild?.el === null) {
+          patch(null, nextChild, container, anchor);
+        } else {
+          if (j >= 0 && i2 === increasingNewIndexSequence[j]) {
+            j--;
+          } else {
+            hostInsert(nextChild.el, container, anchor);
+          }
+        }
       }
     }
   };
@@ -728,6 +934,9 @@ function createRenderer(options) {
     }
   };
   const unmount = (vnode) => {
+    if (vnode.type === Fragment) {
+      unmountChildren(vnode.children, vnode.el);
+    }
     if (vnode.el) hostRemove(vnode.el);
   };
   const render2 = (vnode, container) => {
@@ -778,10 +987,12 @@ function render(vnode, container) {
 }
 export {
   EMPTY_OBJ,
+  Fragment,
   NodeOpTypes,
   ReactiveEffect,
   ShapeFlags,
   TestNodeTypes,
+  Text,
   activeEffect,
   cleanupDepEffect,
   computed,
@@ -807,6 +1018,7 @@ export {
   postCleanEffect,
   preCleanEffect,
   proxyRefs,
+  queueJob,
   reactive,
   reactiveMap,
   ref,

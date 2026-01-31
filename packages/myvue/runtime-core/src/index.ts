@@ -1,3 +1,5 @@
 export * from './renderer'
 export * from './vnode'
 export * from './h'
+export * from './components'
+export * from './scheduler'

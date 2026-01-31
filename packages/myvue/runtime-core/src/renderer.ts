@@ -1,7 +1,9 @@
-import { EMPTY_OBJ, isString, ShapeFlags } from '@myvue/shared'
-import { isSameVNodeType, VNode, VNodeArrayChildren } from './vnode'
-import { Data } from './components'
+import { EMPTY_OBJ, ShapeFlags } from '@myvue/shared'
+import { isSameVNodeType, VNode, VNodeArrayChildren, Text, Fragment } from './vnode'
+import { Component, ComponentOptions, Data } from './components'
 import { getSequence } from './getSequence'
+import { reactive, ReactiveEffect } from '@myvue/reactivity'
+import { queueJob } from './scheduler'
 
 export interface RendererNode {
   [key: string]: any
@@ -68,7 +70,25 @@ export function createRenderer(
       n1 = null
     }
 
-    processElement(n1, n2, container, anchor) // 处理 Element 类型
+    const { type, shapeFlag } = n2
+    // console.log(type, shapeFlag)
+
+    switch (type) {
+      case Text:
+        processText(n1, n2, container, anchor)
+        break
+      case Fragment:
+        processFragment(n1, n2, container, anchor)
+        break
+      default:
+        if (shapeFlag & ShapeFlags.ELEMENT) {
+          // 处理 Element 类型
+          processElement(n1, n2, container, anchor)
+        } else if (shapeFlag & ShapeFlags.COMPONENT) {
+          // 处理组件类型
+          processComponent(n1, n2, container, anchor)
+        }
+    }
   }
 
   const processElement = (
@@ -128,6 +148,86 @@ export function createRenderer(
     }
   }
 
+  const processText = (
+    n1: VNode | null,
+    n2: VNode,
+    container: RendererElement,
+    anchor: RendererNode | null
+  ) => {
+    if (n1 === null) {
+      n2.el = hostCreateText(n2.children as string)
+      hostInsert(n2.el, container, anchor)
+    } else {
+      n2.el = n1.el
+      if (n2.children !== n1.children) {
+        hostSetElementText(n2.el!, n2.children as string)
+      }
+    }
+  }
+
+  const processFragment = (
+    n1: VNode | null,
+    n2: VNode,
+    container: RendererElement,
+    anchor: RendererNode | null
+  ) => {
+    if (n1 === null) {
+      mountChildren(n2.children as VNodeArrayChildren, container)
+    } else {
+      patchChildren(n1, n2, container, anchor)
+    }
+  }
+
+  const processComponent = (
+    n1: VNode | null,
+    n2: VNode,
+    container: RendererElement,
+    anchor: RendererNode | null
+  ) => {
+    if (n1 === null) {
+      mountComponent(n2, container, anchor)
+    }
+  }
+
+  const mountComponent = (
+    vnode: VNode,
+    container: RendererElement,
+    anchor: RendererNode | null
+  ) => {
+    const { render = () => {}, data = () => ({}) } = vnode.type as ComponentOptions
+    const state = reactive(data())
+
+    const instance: any = {
+      state,
+      vnode,
+      subTree: null,
+      isMounted: false,
+      update: null,
+    }
+
+    const componentFn = () => {
+      if (!instance.isMounted) {
+        // 首次挂载
+        const subTree = render.call(state, state)
+        patch(null, subTree, container, anchor)
+        instance.subTree = subTree
+        instance.isMounted = true
+      } else {
+        // 更新
+        const subTree = render.call(state, state)
+        patch(instance.subTree, subTree, container, anchor)
+        instance.subTree = subTree
+      }
+    }
+    const update = () => {
+      effect.run()
+    }
+    instance.update = update
+
+    const effect = new ReactiveEffect(componentFn, () => queueJob(update))
+    update()
+  }
+
   const patchChildren = (
     n1: VNode,
     n2: VNode,
@@ -151,6 +251,8 @@ export function createRenderer(
       if (prevShapeFlag & ShapeFlags.ARRAY_CHILDREN) {
         // 老的是数组，新的是文本
         unmountChildren(c1 as VNode[], container)
+      }
+      if (c2 !== c1) {
         hostSetElementText(container, c2 as string)
       }
     } else {
@@ -168,7 +270,7 @@ export function createRenderer(
           hostSetElementText(container, '')
         }
         // 新的是数组 -> 挂载
-        mountChildren(c2 as VNodeArrayChildren, container)
+        mountChildren((c2 ?? []) as VNodeArrayChildren, container)
       }
     }
   }
@@ -290,9 +392,11 @@ export function createRenderer(
   }
 
   const mountChildren = (children: VNodeArrayChildren, container: RendererElement) => {
+    // if (children) {
     for (const vnode of children) {
       patch(null, vnode as unknown as VNode, container)
     }
+    // }
   }
 
   const unmountChildren = (children: VNodeArrayChildren, container: RendererElement) => {
@@ -302,6 +406,9 @@ export function createRenderer(
   }
 
   const unmount = (vnode: VNode) => {
+    if (vnode.type === Fragment) {
+      unmountChildren(vnode.children as VNode[], vnode.el!)
+    }
     if (vnode.el) hostRemove(vnode.el)
   }
 
@@ -312,7 +419,8 @@ export function createRenderer(
         unmount(container._vnode)
       }
     } else {
-      patch(container._vnode ?? null, vnode, container) // 挂载、更新 vnode 的真实 DOM
+      // 挂载、更新 vnode 的真实 DOM
+      patch(container._vnode ?? null, vnode, container)
     }
     container._vnode = vnode
   }

@@ -2,9 +2,10 @@ export type Component = FunctionalComponent | ComponentOptions
 
 type FunctionalComponent = (props: any, ctx: any) => any
 
-interface ComponentOptions {
+export interface ComponentOptions {
   setup?: (props: any, ctx: any) => (() => any) | void
-  render?: () => any
+  render?: (data: any) => any
+  data?: () => any
 }
 
 export type Data = Record<string, unknown>

@@ -12,6 +12,21 @@ function toSpan(content: any) {
 }
 
 describe('renderer: children', () => {
+  test('old text -> new text', () => {
+    const root = nodeOps.createElement('div')
+    render(h('div', 'one'), root)
+    expect(root.innerHTML).toBe('<div>one</div>')
+
+    render(h('div', 'two'), root)
+    expect(root.innerHTML).toBe('<div>two</div>')
+
+    render(h('div', null), root)
+    expect(root.innerHTML).toBe('<div></div>')
+
+    render(null, root)
+    expect(root.innerHTML).toBe('')
+  })
+
   test('array children -> text children', () => {
     const root = nodeOps.createElement('div')
     render(h('div', [h('div')]), root)

@@ -11,7 +11,7 @@ import {
 
 export function h(
   type: VNodeTypes,
-  propsOrChildren?: (VNodeProps & Record<string, unknown>) | VNodeChildren | VNode,
+  propsOrChildren?: (VNodeProps & Record<string, unknown>) | VNodeChildren | VNode | null,
   children?: string | VNodeChildren | VNode
 ) {
   const l = arguments.length

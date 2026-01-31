@@ -2,6 +2,9 @@ import { isArray, isFunction, isObject, isString, ShapeFlags } from '@myvue/shar
 import { RendererElement, RendererNode } from './renderer'
 import { Component } from './components'
 
+export const Text = Symbol.for('v-txt')
+export const Fragment = Symbol.for('v-fgt')
+
 export type VNodeProps = {
   key?: PropertyKey
   ref_for?: boolean
@@ -10,9 +13,9 @@ export type VNodeProps = {
 
 export type VNodeArrayChildren = Array<VNodeArrayChildren | VNode | string>
 
-export type VNodeChildren = VNodeArrayChildren | string
+export type VNodeChildren = VNodeArrayChildren | string | null
 
-export type VNodeTypes = string | VNode | Component
+export type VNodeTypes = string | VNode | Component | typeof Text | typeof Fragment
 
 export interface VNode<
   HostNode = RendererNode,

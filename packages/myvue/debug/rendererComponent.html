@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Document</title>
+    <script src="../../vue3/core-3.4.23/packages/vue/dist/vue.global.js"></script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module">
+      import { h, nodeOps, render } from '../dist/myvue.js'
+      const root = document.querySelector('#app')
+      const Comp = {
+        data() {
+          return {
+            count: 1,
+          }
+        },
+        render: (data) => {
+          setTimeout(() => {
+            data.count++
+          }, 2000)
+          return h('div', data.count)
+          // return h('div', h('div', data.count))
+        },
+      }
+      render(h(Comp), root)
+
+      // setInterval(() => {
+      //   Comp.add()
+      // }, 2000)
+    </script>
+  </body>
+</html>
