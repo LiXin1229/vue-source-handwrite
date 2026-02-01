@@ -1,9 +1,7 @@
-import { EMPTY_OBJ, ShapeFlags } from '@myvue/shared'
+import { EMPTY_OBJ, hasOwn, ShapeFlags } from '@myvue/shared'
 import { isSameVNodeType, VNode, VNodeArrayChildren, Text, Fragment } from './vnode'
-import { Component, ComponentOptions, Data } from './components'
+import { createComponentInstance, Data, setupComponent, setupRenderEffect } from './components'
 import { getSequence } from './getSequence'
-import { reactive, ReactiveEffect } from '@myvue/reactivity'
-import { queueJob } from './scheduler'
 
 export interface RendererNode {
   [key: string]: any
@@ -32,7 +30,7 @@ export interface Renderer<HostElement = RendererElement> {
 }
 
 // 根据新旧 VNode 的类型和差异，执行最小化的 DOM 操作
-type PatchFn = (
+export type PatchFn = (
   n1: VNode | null,
   n2: VNode,
   container: RendererElement,
@@ -194,38 +192,9 @@ export function createRenderer(
     container: RendererElement,
     anchor: RendererNode | null
   ) => {
-    const { render = () => {}, data = () => ({}) } = vnode.type as ComponentOptions
-    const state = reactive(data())
-
-    const instance: any = {
-      state,
-      vnode,
-      subTree: null,
-      isMounted: false,
-      update: null,
-    }
-
-    const componentFn = () => {
-      if (!instance.isMounted) {
-        // 首次挂载
-        const subTree = render.call(state, state)
-        patch(null, subTree, container, anchor)
-        instance.subTree = subTree
-        instance.isMounted = true
-      } else {
-        // 更新
-        const subTree = render.call(state, state)
-        patch(instance.subTree, subTree, container, anchor)
-        instance.subTree = subTree
-      }
-    }
-    const update = () => {
-      effect.run()
-    }
-    instance.update = update
-
-    const effect = new ReactiveEffect(componentFn, () => queueJob(update))
-    update()
+    const instance = (vnode.component = createComponentInstance(vnode))
+    setupComponent(instance)
+    setupRenderEffect(instance, container, anchor, patch)
   }
 
   const patchChildren = (

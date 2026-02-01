@@ -266,12 +266,16 @@ function createReactiveObject(target, baseHandler) {
   reactiveMap.set(target, proxy);
   return proxy;
 }
-var toReactive = (value) => {
-  return isObject(value) ? reactive(value) : value;
-};
 var isReactive = (value) => {
   return !!(value && value["__v_isReactive" /* IS_REACTIVE */]);
 };
+var toReactive = (value) => {
+  return isObject(value) ? reactive(value) : value;
+};
+function toRaw(observed) {
+  const raw = observed && observed["__v_raw" /* RAW */];
+  return raw ? toRaw(raw) : observed;
+}
 
 // packages/myvue/reactivity/src/ref.ts
 function ref(value) {
@@ -697,6 +701,24 @@ function flushJobs() {
   isFlushing = false;
 }
 
+// packages/myvue/runtime-core/src/componentProps.ts
+function initProps(instance, rawProps) {
+  const props = {};
+  const attrs = {};
+  const options = instance.propsOptions;
+  if (rawProps) {
+    for (let key in rawProps) {
+      if (key in options) {
+        props[key] = rawProps[key];
+      } else {
+        attrs[key] = rawProps[key];
+      }
+    }
+    instance.props = reactive(props);
+    instance.attrs = attrs;
+  }
+}
+
 // packages/myvue/runtime-core/src/renderer.ts
 function createRenderer(options) {
   const {
@@ -794,24 +816,39 @@ function createRenderer(options) {
     }
   };
   const mountComponent = (vnode, container, anchor) => {
-    const { render: render3 = () => {
-    }, data = () => ({}) } = vnode.type;
+    const { render: render3, data = () => ({}), props: propsOptions = {} } = vnode.type;
     const state = reactive(data());
     const instance = {
       state,
       vnode,
       subTree: null,
+      // 保存该组件 render 函数返回的 VNode 树
       isMounted: false,
-      update: null
+      update: null,
+      propsOptions,
+      // 组件的 props 选项
+      props: {},
+      // 保存响应式的属性
+      attrs: {}
+      // 保存普通的属性
+    };
+    initProps(instance, vnode.props);
+    const publicInstance = {
+      ...toRaw(state),
+      // 避免嵌套 reactive
+      ...instance.props,
+      // props 是 shallowReactive
+      props: instance.props,
+      attrs: instance.attrs
     };
     const componentFn = () => {
       if (!instance.isMounted) {
-        const subTree = render3.call(state, state);
+        const subTree = render3.call(publicInstance, state);
         patch(null, subTree, container, anchor);
         instance.subTree = subTree;
         instance.isMounted = true;
       } else {
-        const subTree = render3.call(state, state);
+        const subTree = render3.call(publicInstance, state);
         patch(instance.subTree, subTree, container, anchor);
         instance.subTree = subTree;
       }
@@ -1027,6 +1064,7 @@ export {
   serialize,
   serializeInner,
   targetMap,
+  toRaw,
   toReactive,
   toRef,
   toRefs,

@@ -36,10 +36,15 @@ function createReactiveObject(target: Target, baseHandler: ProxyHandler<Target>)
   return proxy
 }
 
+export const isReactive = (value: unknown) => {
+  return !!(value && (value as Target)[ReactiveFlags.IS_REACTIVE])
+}
+
 export const toReactive = <T>(value: T) => {
   return isObject(value) ? reactive(value) : value
 }
 
-export const isReactive = (value: unknown) => {
-  return !!(value && (value as Target)[ReactiveFlags.IS_REACTIVE])
+export function toRaw<T>(observed: T): T {
+  const raw = observed && (observed as Target)[ReactiveFlags.RAW]
+  return raw ? toRaw(raw) : observed
 }

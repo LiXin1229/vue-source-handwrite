@@ -1,6 +1,6 @@
 import { isArray, isFunction, isObject, isString, ShapeFlags } from '@myvue/shared'
 import { RendererElement, RendererNode } from './renderer'
-import { Component } from './components'
+import { Component, ComponentInternalInstance } from './components'
 
 export const Text = Symbol.for('v-txt')
 export const Fragment = Symbol.for('v-fgt')
@@ -29,6 +29,7 @@ export interface VNode<
   shapeFlag: number
   key: PropertyKey
   el: HostNode | null
+  component: ComponentInternalInstance | null
 }
 
 export function isVNode(value: any): value is VNode {
@@ -52,6 +53,7 @@ export function createVNode(
     shapeFlag: 0,
     key: props?.key,
     el: null,
+    component: null,
   } as VNode
 
   if (isString(type)) vnode.shapeFlag |= ShapeFlags.ELEMENT

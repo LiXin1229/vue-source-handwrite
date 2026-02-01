@@ -1,5 +1,5 @@
-import { h, nodeOps, queueJob, render } from '@myvue/runtime-dom'
-import { describe, expect, test } from 'vitest'
+import { Component, h, nodeOps, queueJob, render } from '@myvue/runtime-dom'
+import { describe, expect, test, vi } from 'vitest'
 
 describe('scheduler', () => {
   describe('queueJob', () => {
