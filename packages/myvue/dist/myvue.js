@@ -620,7 +620,8 @@ function createVNode(type, props = null, children = null) {
     props,
     shapeFlag: 0,
     key: props?.key,
-    el: null
+    el: null,
+    component: null
   };
   if (isString(type)) vnode.shapeFlag |= 1 /* ELEMENT */;
   else if (isObject(type)) vnode.shapeFlag |= 4 /* STATEFUL_COMPONENT */;
@@ -638,6 +639,162 @@ function createVNode(type, props = null, children = null) {
     }
   }
   return vnode;
+}
+
+// packages/myvue/runtime-core/src/componentProps.ts
+function initProps(instance, rawProps) {
+  const props = {};
+  const attrs = {};
+  const options = instance.propsOptions;
+  if (rawProps) {
+    for (let key in rawProps) {
+      if (key in options) {
+        props[key] = rawProps[key];
+      } else {
+        attrs[key] = rawProps[key];
+      }
+    }
+    instance.props = reactive(props);
+    instance.attrs = attrs;
+  }
+}
+function updateProps(instance, prevProps, nextProps) {
+  let hasPropsChanged = false;
+  const nextKeys = Object.keys(nextProps);
+  if (nextKeys.length !== Object.keys(prevProps).length) {
+    hasPropsChanged = true;
+  } else {
+    for (let i = 0; i < nextKeys.length; i++) {
+      const key = nextKeys[i];
+      if (nextProps[key] !== prevProps[key]) {
+        instance.props[key] = nextProps[key];
+        hasPropsChanged = true;
+      }
+    }
+  }
+  if (hasPropsChanged) {
+    for (const key in instance.props) {
+      if (!(key in nextProps)) {
+        delete instance.props[key];
+      }
+    }
+    return true;
+  }
+  return false;
+}
+
+// packages/myvue/runtime-core/src/componentPublicInstance.ts
+var publicPropertiesMap = Object.assign(/* @__PURE__ */ Object.create(null), {
+  $props: (i) => i.props,
+  $attrs: (i) => i.attrs
+});
+function createProxy(instance) {
+  return new Proxy(instance, {
+    get(target, key) {
+      const { data, props } = target;
+      if (data && hasOwn(data, key)) {
+        return data[key];
+      } else if (props && hasOwn(props, key)) {
+        return props[key];
+      }
+      const publicGetter = publicPropertiesMap[key];
+      if (publicGetter) {
+        return publicGetter(target);
+      }
+    },
+    set(target, key, value) {
+      const { data, props } = target;
+      if (data && hasOwn(data, key)) {
+        data[key] = value;
+        return true;
+      } else if (hasOwn(props, key)) {
+        console.warn(`Attempting to mutate prop "${key}". Props are readonly.`);
+        return false;
+      }
+      return false;
+    }
+  });
+}
+
+// packages/myvue/runtime-core/src/scheduler.ts
+var queue = [];
+var isFlushing = false;
+function queueJob(job) {
+  if (!queue.includes(job)) {
+    queue.push(job);
+  }
+  if (!isFlushing) {
+    isFlushing = true;
+    Promise.resolve().then(flushJobs);
+  }
+}
+function flushJobs() {
+  queue.forEach((job) => job());
+  queue.length = 0;
+  isFlushing = false;
+}
+
+// packages/myvue/runtime-core/src/components.ts
+function createComponentInstance(vnode) {
+  const { props: propsOptions = {} } = vnode.type;
+  const instance = {
+    data: null,
+    // 组件自己的响应式数据
+    vnode,
+    subTree: null,
+    // 保存该组件 render 函数返回的 VNode 树
+    isMounted: false,
+    update: null,
+    propsOptions,
+    // 组件的 props 选项
+    props: {},
+    // 保存响应式的属性
+    attrs: {},
+    // 保存普通的属性
+    proxy: {}
+    // 作为代理对象供外界访问
+  };
+  return instance;
+}
+function setupComponent(instance) {
+  const { props, type } = instance.vnode;
+  initProps(instance, props);
+  instance.proxy = createProxy(instance);
+  const data = type.data;
+  if (data) {
+    if (isFunction(data)) {
+      instance.data = reactive(data.call(instance.proxy));
+    } else {
+      console.warn("The data option must be a function.");
+    }
+  }
+}
+function setupRenderEffect(instance, container, anchor, patch) {
+  const { render: render2 = () => createVNode({}) } = instance.vnode.type;
+  const componentFn = () => {
+    if (!instance.isMounted) {
+      const subTree = render2.call(instance.proxy, instance.proxy);
+      if (Object.keys(instance.attrs).length > 0) {
+        subTree.props = { ...subTree.props, ...instance.attrs };
+      }
+      patch(null, subTree, container, anchor);
+      instance.subTree = subTree;
+      instance.isMounted = true;
+    } else {
+      const subTree = render2.call(instance.proxy, instance.proxy);
+      if (Object.keys(instance.attrs).length > 0) {
+        subTree.props = { ...subTree.props, ...instance.attrs };
+      }
+      patch(instance.subTree, subTree, container, anchor);
+      instance.subTree = subTree;
+    }
+  };
+  const update = () => {
+    effect3.run();
+  };
+  instance.update = update;
+  const effect3 = new ReactiveEffect(componentFn, () => queueJob(update));
+  update();
 }
 
 // packages/myvue/runtime-core/src/getSequence.ts
@@ -680,42 +837,6 @@ function getSequence(nums) {
       }
     }
     return left;
-  }
-}
-
-// packages/myvue/runtime-core/src/scheduler.ts
-var queue = [];
-var isFlushing = false;
-function queueJob(job) {
-  if (!queue.includes(job)) {
-    queue.push(job);
-  }
-  if (!isFlushing) {
-    isFlushing = true;
-    Promise.resolve().then(flushJobs);
-  }
-}
-function flushJobs() {
-  queue.forEach((job) => job());
-  queue.length = 0;
-  isFlushing = false;
-}
-
-// packages/myvue/runtime-core/src/componentProps.ts
-function initProps(instance, rawProps) {
-  const props = {};
-  const attrs = {};
-  const options = instance.propsOptions;
-  if (rawProps) {
-    for (let key in rawProps) {
-      if (key in options) {
-        props[key] = rawProps[key];
-      } else {
-        attrs[key] = rawProps[key];
-      }
-    }
-    instance.props = reactive(props);
-    instance.attrs = attrs;
   }
 }
 
@@ -813,52 +934,23 @@ function createRenderer(options) {
   const processComponent = (n1, n2, container, anchor) => {
     if (n1 === null) {
       mountComponent(n2, container, anchor);
+    } else {
+      updateComponent(n1, n2, container, anchor);
     }
   };
   const mountComponent = (vnode, container, anchor) => {
-    const { render: render3, data = () => ({}), props: propsOptions = {} } = vnode.type;
-    const state = reactive(data());
-    const instance = {
-      state,
-      vnode,
-      subTree: null,
-      // 保存该组件 render 函数返回的 VNode 树
-      isMounted: false,
-      update: null,
-      propsOptions,
-      // 组件的 props 选项
-      props: {},
-      // 保存响应式的属性
-      attrs: {}
-      // 保存普通的属性
-    };
-    initProps(instance, vnode.props);
-    const publicInstance = {
-      ...toRaw(state),
-      // 避免嵌套 reactive
-      ...instance.props,
-      // props 是 shallowReactive
-      props: instance.props,
-      attrs: instance.attrs
-    };
-    const componentFn = () => {
-      if (!instance.isMounted) {
-        const subTree = render3.call(publicInstance, state);
-        patch(null, subTree, container, anchor);
-        instance.subTree = subTree;
-        instance.isMounted = true;
-      } else {
-        const subTree = render3.call(publicInstance, state);
-        patch(instance.subTree, subTree, container, anchor);
-        instance.subTree = subTree;
-      }
-    };
-    const update = () => {
-      effect3.run();
-    };
-    instance.update = update;
-    const effect3 = new ReactiveEffect(componentFn, () => queueJob(update));
-    update();
+    const instance = vnode.component = createComponentInstance(vnode);
+    setupComponent(instance);
+    setupRenderEffect(instance, container, anchor, patch);
+  };
+  const updateComponent = (n1, n2, container, anchor) => {
+    const instance = n2.component = n1.component;
+    const { props: prevProps } = n1;
+    const { props: nextProps } = n2;
+    const shouldUpdateComp = updateProps(instance, prevProps, nextProps);
+    if (shouldUpdateComp) {
+      instance.update?.();
+    }
   };
   const patchChildren = (n1, n2, container, anchor) => {
     const c1 = n1.children;
@@ -971,8 +1063,11 @@ function createRenderer(options) {
     }
   };
   const unmount = (vnode) => {
-    if (vnode.type === Fragment) {
+    const { type, shapeFlag } = vnode;
+    if (type === Fragment) {
       unmountChildren(vnode.children, vnode.el);
+    } else if (shapeFlag & 6 /* COMPONENT */) {
+      unmount(vnode.component.subTree);
     }
     if (vnode.el) hostRemove(vnode.el);
   };
@@ -1033,6 +1128,7 @@ export {
   activeEffect,
   cleanupDepEffect,
   computed,
+  createComponentInstance,
   createDep,
   createRenderer,
   createVNode,
@@ -1063,6 +1159,8 @@ export {
   rendererOptions,
   serialize,
   serializeInner,
+  setupComponent,
+  setupRenderEffect,
   targetMap,
   toRaw,
   toReactive,

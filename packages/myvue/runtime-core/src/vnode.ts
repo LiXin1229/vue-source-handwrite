@@ -25,7 +25,7 @@ export interface VNode<
   __v_isVNode: true
   type: VNodeTypes
   children: VNodeChildren
-  props: (VNodeProps & ExtraProps) | null
+  props: VNodeProps & ExtraProps
   shapeFlag: number
   key: PropertyKey
   el: HostNode | null

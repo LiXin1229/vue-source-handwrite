@@ -1,7 +1,15 @@
 import { EMPTY_OBJ, hasOwn, ShapeFlags } from '@myvue/shared'
 import { isSameVNodeType, VNode, VNodeArrayChildren, Text, Fragment } from './vnode'
-import { createComponentInstance, Data, setupComponent, setupRenderEffect } from './components'
+import {
+  ComponentInternalInstance,
+  createComponentInstance,
+  Data,
+  setupComponent,
+  setupRenderEffect,
+} from './components'
 import { getSequence } from './getSequence'
+import { isReactive, targetMap } from '@myvue/reactivity'
+import { updateProps } from './componentProps'
 
 export interface RendererNode {
   [key: string]: any
@@ -183,7 +191,11 @@ export function createRenderer(
     anchor: RendererNode | null
   ) => {
     if (n1 === null) {
+      // 挂载组件
       mountComponent(n2, container, anchor)
+    } else {
+      // 更新组件
+      updateComponent(n1, n2, container, anchor)
     }
   }
 
@@ -195,6 +207,21 @@ export function createRenderer(
     const instance = (vnode.component = createComponentInstance(vnode))
     setupComponent(instance)
     setupRenderEffect(instance, container, anchor, patch)
+  }
+
+  const updateComponent = (
+    n1: VNode,
+    n2: VNode,
+    container: RendererElement,
+    anchor: RendererNode | null
+  ) => {
+    const instance = (n2.component = n1.component) as ComponentInternalInstance
+    const { props: prevProps } = n1
+    const { props: nextProps } = n2
+    const shouldUpdateComp = updateProps(instance, prevProps, nextProps)
+    if (shouldUpdateComp) {
+      instance.update?.()
+    }
   }
 
   const patchChildren = (
@@ -361,11 +388,9 @@ export function createRenderer(
   }
 
   const mountChildren = (children: VNodeArrayChildren, container: RendererElement) => {
-    // if (children) {
     for (const vnode of children) {
       patch(null, vnode as unknown as VNode, container)
     }
-    // }
   }
 
   const unmountChildren = (children: VNodeArrayChildren, container: RendererElement) => {
@@ -375,8 +400,11 @@ export function createRenderer(
   }
 
   const unmount = (vnode: VNode) => {
-    if (vnode.type === Fragment) {
+    const { type, shapeFlag } = vnode
+    if (type === Fragment) {
       unmountChildren(vnode.children as VNode[], vnode.el!)
+    } else if (shapeFlag & ShapeFlags.COMPONENT) {
+      unmount(vnode.component!.subTree as VNode)
     }
     if (vnode.el) hostRemove(vnode.el)
   }

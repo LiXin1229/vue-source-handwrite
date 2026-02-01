@@ -1,5 +1,5 @@
 import { reactive, ReactiveEffect } from '@myvue/reactivity'
-import { VNode } from './vnode'
+import { createVNode, VNode } from './vnode'
 import { initProps } from './componentProps'
 import { createProxy } from './componentPublicInstance'
 import { isFunction } from '@myvue/shared'
@@ -12,7 +12,7 @@ type FunctionalComponent = (props: any, ctx: any) => any
 
 export interface ComponentOptions {
   setup?: (props: any, ctx: any) => (() => any) | void
-  render: (data: Data) => VNode
+  render?: (data: Data) => VNode
   data?: () => Data
   props?: Data
   attrs?: Data
@@ -71,18 +71,29 @@ export function setupRenderEffect(
   anchor: RendererNode | null,
   patch: PatchFn
 ) {
-  const { render } = instance.vnode.type as ComponentOptions
+  const { render = () => createVNode({}) } = instance.vnode.type as ComponentOptions
 
   const componentFn = () => {
     if (!instance.isMounted) {
       // 首次挂载
       const subTree = render.call(instance.proxy, instance.proxy)
+
+      if (Object.keys(instance.attrs).length > 0) {
+        // 将组件的 attrs 透传给 subTree
+        subTree.props = { ...subTree.props, ...instance.attrs }
+      }
+
       patch(null, subTree, container, anchor)
       instance.subTree = subTree
       instance.isMounted = true
     } else {
       // 更新
       const subTree = render.call(instance.proxy, instance.proxy)
+
+      if (Object.keys(instance.attrs).length > 0) {
+        subTree.props = { ...subTree.props, ...instance.attrs }
+      }
+
       patch(instance.subTree, subTree, container, anchor)
       instance.subTree = subTree
     }
@@ -91,6 +102,7 @@ export function setupRenderEffect(
     effect.run()
   }
   instance.update = update
+  // instance.render = render
 
   const effect = new ReactiveEffect(componentFn, () => queueJob(update))
   update()

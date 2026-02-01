@@ -9,27 +9,77 @@
   <body>
     <div id="app"></div>
     <script type="module">
-      import { h, nodeOps, render } from '../dist/myvue.js'
+      import { h, nodeOps, render, Fragment } from '../dist/myvue.js'
       const root = document.querySelector('#app')
-      const Comp = {
-        data() {
-          return {
-            count: 1,
-          }
-        },
-        render: (data) => {
-          setTimeout(() => {
-            data.count++
-          }, 2000)
-          return h('div', data.count)
-          // return h('div', h('div', data.count))
-        },
-      }
-      render(h(Comp), root)
 
-      // setInterval(() => {
-      //   Comp.add()
-      // }, 2000)
+      function dataIsReactivity() {
+        const Comp = {
+          data() {
+            return {
+              count: 1,
+            }
+          },
+          render: (data) => {
+            setTimeout(() => {
+              data.count++
+            }, 2000)
+            return h('div', data.count)
+          },
+        }
+        render(h(Comp), root)
+      }
+
+      function propsIsReactivity() {
+        const parent = {
+          data() {
+            return {
+              count: 1,
+            }
+          },
+          render() {
+            console.log('--- parent render ---')
+            return h(Fragment, [
+              h(
+                'button',
+                {
+                  onClick: () => {
+                    console.log('click')
+                    this.count++
+                  },
+                },
+                'count++'
+              ),
+              h('div', `parent-count: ${this.count}`),
+              h(child, { count: this.count }),
+            ])
+          },
+        }
+
+        const child = {
+          props: {
+            count: Number,
+          },
+          render() {
+            console.log('--- child render ---')
+            return h('div', `child-count: ${this.count}`)
+          },
+        }
+
+        render(h(parent), root)
+      }
+
+      function createComponentWithProps() {
+        const Comp = {
+          render: () => {
+            return h('div')
+          },
+        }
+        render(h(Comp, { id: 'foo', class: 'bar' }), root)
+        // render(h('div', { id: 'foo', class: 'bar' }, ''), root)
+      }
+
+      // propsIsReactivity()
+      createComponentWithProps()
     </script>
   </body>
 </html>
