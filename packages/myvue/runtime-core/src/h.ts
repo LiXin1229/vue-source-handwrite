@@ -8,6 +8,7 @@ import {
   VNodeProps,
   VNodeTypes,
 } from './vnode'
+import { Slot } from './componentSlots'
 
 export function h(
   type: VNodeTypes,

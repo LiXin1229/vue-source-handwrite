@@ -1,17 +1,18 @@
-import { reactive, ReactiveEffect } from '@myvue/reactivity'
+import { proxyRefs, reactive, ReactiveEffect } from '@myvue/reactivity'
 import { createVNode, VNode } from './vnode'
 import { initProps } from './componentProps'
 import { createProxy } from './componentPublicInstance'
-import { isFunction } from '@myvue/shared'
+import { isFunction, isObject } from '@myvue/shared'
 import { PatchFn, RendererElement, RendererNode } from './renderer'
 import { queueJob } from './scheduler'
+import { initSlots, Slots } from './componentSlots'
 
 export type Component = FunctionalComponent | ComponentOptions
 
-type FunctionalComponent = (props: any, ctx: any) => any
+type FunctionalComponent = (props: Data, ctx: Data) => VNode
 
 export interface ComponentOptions {
-  setup?: (props: any, ctx: any) => (() => any) | void
+  setup?: (props: Data, ctx: Data) => ((data: Data) => VNode) | Data
   render?: (data: Data) => VNode
   data?: () => Data
   props?: Data
@@ -24,11 +25,14 @@ export type ComponentInternalInstance = {
   vnode: VNode
   subTree: VNode | null
   isMounted: boolean
-  update: (() => void) | null
+  update?: () => void
+  render?: (data: Data) => VNode
   propsOptions: Data
   props: Data
   attrs: Data
   proxy: Data
+  setupState: Data
+  slots: Slots
 }
 
 export type Data = Record<string, unknown>
@@ -40,22 +44,41 @@ export function createComponentInstance(vnode: VNode) {
     vnode,
     subTree: null, // 保存该组件 render 函数返回的 VNode 树
     isMounted: false,
-    update: null,
     propsOptions, // 组件的 props 选项
     props: {}, // 保存响应式的属性
     attrs: {}, // 保存普通的属性
     proxy: {}, // 作为代理对象供外界访问
+    setupState: {}, // setup 函数返回的响应式数据
+    slots: {}, // 插槽
   }
   return instance
 }
 
 export function setupComponent(instance: ComponentInternalInstance) {
-  const { props, type } = instance.vnode
+  const { props, type, children } = instance.vnode
 
   initProps(instance, props)
+  initSlots(instance, children)
   instance.proxy = createProxy(instance)
 
-  const data = (type as ComponentOptions).data
+  const { setup, data, render = () => createVNode({}) } = type as ComponentOptions
+
+  if (setup) {
+    const setupContext = {
+      attrs: instance.attrs,
+      slots: instance.slots,
+    }
+    const setupResult = setup(instance.props, setupContext)
+    if (isFunction(setupResult)) {
+      instance.render = setupResult
+    } else if (isObject(setupResult)) {
+      instance.setupState = proxyRefs(setupResult)
+    }
+  }
+  if (!instance.render) {
+    instance.render = render
+  }
+
   if (data) {
     if (isFunction(data)) {
       instance.data = reactive(data.call(instance.proxy)) // 让 data 函数的 this 绑定代理对象
@@ -71,7 +94,7 @@ export function setupRenderEffect(
   anchor: RendererNode | null,
   patch: PatchFn
 ) {
-  const { render = () => createVNode({}) } = instance.vnode.type as ComponentOptions
+  const { render = () => createVNode({}) } = instance
 
   const componentFn = () => {
     if (!instance.isMounted) {
@@ -102,7 +125,6 @@ export function setupRenderEffect(
     effect.run()
   }
   instance.update = update
-  // instance.render = render
 
   const effect = new ReactiveEffect(componentFn, () => queueJob(update))
   update()

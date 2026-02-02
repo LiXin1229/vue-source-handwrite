@@ -1,6 +1,7 @@
 import { isArray, isFunction, isObject, isString, ShapeFlags } from '@myvue/shared'
 import { RendererElement, RendererNode } from './renderer'
 import { Component, ComponentInternalInstance } from './components'
+import { SlotFn, Slots } from './componentSlots'
 
 export const Text = Symbol.for('v-txt')
 export const Fragment = Symbol.for('v-fgt')
@@ -13,7 +14,7 @@ export type VNodeProps = {
 
 export type VNodeArrayChildren = Array<VNodeArrayChildren | VNode | string>
 
-export type VNodeChildren = VNodeArrayChildren | string | null
+export type VNodeChildren = VNodeArrayChildren | string | Slots | null
 
 export type VNodeTypes = string | VNode | Component | typeof Text | typeof Fragment
 
@@ -25,7 +26,7 @@ export interface VNode<
   __v_isVNode: true
   type: VNodeTypes
   children: VNodeChildren
-  props: VNodeProps & ExtraProps
+  props: (VNodeProps & ExtraProps) | null
   shapeFlag: number
   key: PropertyKey
   el: HostNode | null
@@ -60,12 +61,17 @@ export function createVNode(
   else if (isObject(type)) vnode.shapeFlag |= ShapeFlags.STATEFUL_COMPONENT
   else if (isFunction(type)) vnode.shapeFlag |= ShapeFlags.FUNCTIONAL_COMPONENT
 
-  if (children) {
-    // vnode.children = String(children)
+  if (children !== null) {
     if (isString(children)) vnode.shapeFlag |= ShapeFlags.TEXT_CHILDREN
-    else if (isArray(children)) vnode.shapeFlag |= ShapeFlags.ARRAY_CHILDREN
-    else if (isObject(children)) vnode.shapeFlag |= ShapeFlags.SLOTS_CHILDREN
-    else if (isFunction(children)) {
+    else if (isArray(children)) {
+      vnode.shapeFlag |= ShapeFlags.ARRAY_CHILDREN
+      if (type === Fragment) {
+        vnode.children = normalizeChildren(children)
+      }
+    } else if (isObject(children)) {
+      vnode.shapeFlag |= ShapeFlags.SLOTS_CHILDREN
+      vnode.children = normalizeSlot(children as Slots)
+    } else if (isFunction(children)) {
       vnode.shapeFlag |= ShapeFlags.SLOTS_CHILDREN
       ;(vnode.children as any) = { default: vnode.children }
     } else {
@@ -75,4 +81,35 @@ export function createVNode(
   }
 
   return vnode
+}
+
+export const normalizeVNode = (vnode: VNodeTypes) => {
+  if (isString(vnode)) {
+    return createVNode(Text, null, String(vnode))
+  }
+  return vnode
+}
+
+export function normalizeChildren(children: unknown): VNode[] {
+  if (children == null) {
+    return []
+  } else if (isArray(children)) {
+    return children.map((c) => normalizeVNode(c)) as VNode[]
+  } else if (isObject(children) && (children as VNode).__v_isVNode) {
+    return [children as VNode]
+  } else {
+    // string / number / others
+    return [createVNode(Text, null, String(children))]
+  }
+}
+
+export const normalizeSlot = (rawSlots: Slots) => {
+  const normalized: Slots = {}
+  for (const key in rawSlots) {
+    normalized[key] = (...args: any[]) => {
+      const rawResult = rawSlots[key].apply(null, args)
+      return normalizeChildren(rawResult)
+    }
+  }
+  return normalized
 }

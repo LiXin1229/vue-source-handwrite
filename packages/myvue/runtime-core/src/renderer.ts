@@ -1,4 +1,4 @@
-import { EMPTY_OBJ, hasOwn, ShapeFlags } from '@myvue/shared'
+import { EMPTY_OBJ, ShapeFlags } from '@myvue/shared'
 import { isSameVNodeType, VNode, VNodeArrayChildren, Text, Fragment } from './vnode'
 import {
   ComponentInternalInstance,
@@ -8,7 +8,6 @@ import {
   setupRenderEffect,
 } from './components'
 import { getSequence } from './getSequence'
-import { isReactive, targetMap } from '@myvue/reactivity'
 import { updateProps } from './componentProps'
 
 export interface RendererNode {

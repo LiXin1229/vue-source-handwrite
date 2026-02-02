@@ -22,4 +22,13 @@ describe('render', () => {
     render(null, root)
     expect(root.innerHTML).toBe('')
   })
+
+  test('Fragment with text', () => {
+    const root = nodeOps.createElement('div')
+    render(h(Fragment, [h(Text, '1'), h(Text, '2')]), root)
+    expect(root.innerHTML).toBe('12')
+
+    render(h(Fragment, ['1', '2']), root)
+    expect(root.innerHTML).toBe('12')
+  })
 })

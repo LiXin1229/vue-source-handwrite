@@ -1,6 +1,5 @@
 import { reactive } from '@myvue/reactivity'
 import { ComponentInternalInstance, Data } from './components'
-import { hasOwn } from '@myvue/shared'
 
 // rawProps: 虚拟节点的 props
 export function initProps(instance: ComponentInternalInstance, rawProps: Data | null) {
@@ -21,7 +20,14 @@ export function initProps(instance: ComponentInternalInstance, rawProps: Data | 
   }
 }
 
-export function updateProps(instance: ComponentInternalInstance, prevProps: Data, nextProps: Data) {
+export function updateProps(
+  instance: ComponentInternalInstance,
+  prevProps: Data | null,
+  nextProps: Data | null
+) {
+  if (prevProps === null) prevProps = {}
+  if (nextProps === null) nextProps = {}
+
   let hasPropsChanged = false
   const nextKeys = Object.keys(nextProps)
   if (nextKeys.length !== Object.keys(prevProps).length) {

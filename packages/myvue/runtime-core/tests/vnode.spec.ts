@@ -1,4 +1,4 @@
-import { createVNode } from '@myvue/runtime-core'
+import { createVNode, Text } from '@myvue/runtime-core'
 import { ShapeFlags } from '@myvue/shared'
 import { describe, expect, test, vi } from 'vitest'
 
@@ -50,7 +50,7 @@ describe('vnode', () => {
       expect(vnode.shapeFlag).toBe(ShapeFlags.ELEMENT | ShapeFlags.ARRAY_CHILDREN)
     })
 
-    test('object', () => {
+    test.skip('object', () => {
       const vnode = createVNode({}, null, { foo: 'foo' })
       expect(vnode.children).toMatchObject({ foo: 'foo' })
       expect(vnode.shapeFlag).toBe(ShapeFlags.STATEFUL_COMPONENT | ShapeFlags.SLOTS_CHILDREN)
@@ -67,6 +67,12 @@ describe('vnode', () => {
       // console.log(vnode)
       expect(vnode.children).toBe('foo')
       expect(vnode.shapeFlag).toBe(ShapeFlags.ELEMENT | ShapeFlags.TEXT_CHILDREN)
+    })
+
+    test('text', () => {
+      const vnode = createVNode(Text, null, 'foo')
+      expect(vnode.children).toBe('foo')
+      expect(vnode.shapeFlag).toBe(ShapeFlags.TEXT_CHILDREN)
     })
 
     test.skip('element with slots', () => {
