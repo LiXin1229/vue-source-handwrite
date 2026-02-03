@@ -163,3 +163,87 @@ el.addEventListener('click', newHandler)
 - **监听器函数（invoker）只注册一次**
 - **用户回调（callback）可随时更新**
 - 所有逻辑收敛到一个稳定入口
+
+
+
+## createHook 使用了闭包
+
+```ts
+type Hook = () => void
+function createHook(type: LifecycleHooks) {
+  return (hook: Hook) => {
+    const target = getCurrentInstance()  // 获取当前活跃的组件实例
+    if (target) {
+      // wrappedHook 保存了生命周期函数运行时的 instance 和 传入的 hook 函数
+      const wrappedHook = () => {
+        setCurrentInstance(target)
+        hook.call(target)
+        setCurrentInstance(null)
+      }
+      const hooks = target[type] ?? (target[type] = [])
+      hooks.push(wrappedHook)
+    }
+  }
+}
+```
+
+#### 🔒 闭包的关键：`wrappedHook` 捕获了 `target` 和 `hook`
+
+- `wrappedHook` 是一个内部函数，它引用了外层作用域的两个变量：
+  - `target`：调用 `onBeforeMount` 等时的组件实例
+  - `hook`：用户传入的回调函数（如 `() => console.log('mounted')`）
+
+即使 `createHook` 和 `(hook: Hook) => { ... }` 执行完毕、其执行上下文被销毁，**wrappedHook 仍然能通过闭包访问 target 和 hook**。
+
+#### 假设没有闭包
+
+```ts
+function createHook(type: LifecycleHooks) {
+  return (hook: Hook) => {
+    const target = getCurrentInstance()
+    if (target) {
+      const hooks = target[type] ?? (target[type] = [])
+      hooks.push(hook)
+    }
+  }
+}
+```
+
+```ts
+test('onBeforeUnmount in onMounted', async () => {
+    const toggle = ref(true)
+    const root = nodeOps.createElement('div')
+    const fn = vi.fn(() => {
+      expect(root.innerHTML).toBe(`<div></div>`)
+    })
+
+    const Comp = {
+      setup() {
+        return () => (toggle.value ? h(Child) : null)
+      },
+    }
+
+    const Child = {
+      setup() {
+        onMounted(() => {
+          onBeforeUnmount(fn)
+        })
+        return () => h('div')
+      },
+    }
+
+    render(h(Comp), root)
+
+    toggle.value = false
+    await Promise.resolve()
+    expect(fn).toHaveBeenCalledTimes(1)
+})
+```
+
+**该测试不通过**，因为当 `onMounted` 内的 
+
+```ts
+() => { onBeforeUnmount(fn) }
+```
+
+执行时，`setup` 已经结束，`currentInstance` 已经是 `null` 了

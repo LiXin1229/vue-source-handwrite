@@ -16,7 +16,7 @@ export type Component = FunctionalComponent | ComponentOptions
 type FunctionalComponent = (props: Data, ctx: Data) => VNode
 export interface ComponentOptions {
   setup?: (props: Data, ctx: Data) => SetupResult
-  render?: (data: Data) => VNode
+  render?: (data: Data) => VNode | null
   data?: () => Data
   props?: Data
   attrs?: Data
@@ -37,6 +37,7 @@ export type ComponentInternalInstance = {
   setupState: Data
   slots: Slots
   emit?: EmitFn
+  exposed: Data
   [LifecycleHooks.BEFORE_MOUNT]?: LifecycleHook
   [LifecycleHooks.MOUNTED]?: LifecycleHook
   [LifecycleHooks.BEFORE_UPDATE]?: LifecycleHook
@@ -49,6 +50,7 @@ export type SetupContext = {
   attrs: Data
   slots: Slots
   emit: EmitFn
+  expose: (value: Data) => void
 }
 
 let currentInstance: ComponentInternalInstance | null = null
@@ -70,6 +72,7 @@ export function createComponentInstance(vnode: VNode) {
     proxy: {}, // 作为代理对象供外界访问
     setupState: {}, // setup 函数返回的响应式数据
     slots: {}, // 插槽
+    exposed: {},
   }
   return instance
 }
@@ -90,6 +93,9 @@ export function setupComponent(instance: ComponentInternalInstance) {
       attrs: instance.attrs,
       slots: instance.slots,
       emit: instance.emit,
+      expose(value) {
+        instance.exposed = value
+      },
     }
     const setupResult = setup(instance.props, setupContext)
     setCurrentInstance(null)

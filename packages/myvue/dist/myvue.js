@@ -641,7 +641,8 @@ function createVNode(type, props = null, children = null) {
     shapeFlag: 0,
     key: props?.key,
     el: null,
-    component: null
+    component: null,
+    ref: props?.ref ?? null
   };
   if (isString(type)) vnode.shapeFlag |= 1 /* ELEMENT */;
   else if (isObject(type)) vnode.shapeFlag |= 4 /* STATEFUL_COMPONENT */;
@@ -817,8 +818,9 @@ function createComponentInstance(vnode) {
     // 作为代理对象供外界访问
     setupState: {},
     // setup 函数返回的响应式数据
-    slots: {}
+    slots: {},
     // 插槽
+    exposed: {}
   };
   return instance;
 }
@@ -834,7 +836,10 @@ function setupComponent(instance) {
     const setupContext = {
       attrs: instance.attrs,
       slots: instance.slots,
-      emit: instance.emit
+      emit: instance.emit,
+      expose(value) {
+        instance.exposed = value;
+      }
     };
     const setupResult = setup(instance.props, setupContext);
     setCurrentInstance(null);
@@ -917,6 +922,15 @@ function flushJobs() {
   isFlushing = false;
 }
 
+// packages/myvue/runtime-core/src/rendererTemplateRef.ts
+function setRef(rawRef, vnode) {
+  if (vnode.shapeFlag & 6 /* COMPONENT */) {
+    rawRef.value = vnode.component?.exposed;
+  } else {
+    rawRef.value = vnode.el;
+  }
+}
+
 // packages/myvue/runtime-core/src/renderer.ts
 function createRenderer(options) {
   const {
@@ -935,7 +949,7 @@ function createRenderer(options) {
       unmount(n1);
       n1 = null;
     }
-    const { type, shapeFlag } = n2;
+    const { type, ref: ref2, shapeFlag } = n2;
     switch (type) {
       case Text:
         processText(n1, n2, container, anchor);
@@ -949,6 +963,9 @@ function createRenderer(options) {
         } else if (shapeFlag & 6 /* COMPONENT */) {
           processComponent(n1, n2, container, anchor);
         }
+    }
+    if (ref2) {
+      setRef(ref2, n2);
     }
   };
   const processElement = (n1, n2, container, anchor) => {
@@ -1088,7 +1105,6 @@ function createRenderer(options) {
     const { props: prevProps } = n1;
     const { props: nextProps } = n2;
     const shouldUpdateComp = updateProps(instance, prevProps, nextProps);
-    console.log(instance);
     if (shouldUpdateComp || !instance.isMounted) {
       instance.update?.();
     }
@@ -1263,12 +1279,12 @@ function createHook(type) {
   return (hook) => {
     const target = getCurrentInstance();
     if (target) {
-      const hooks = target[type] ?? (target[type] = []);
       const wrappedHook = () => {
         setCurrentInstance(target);
         hook.call(target);
         setCurrentInstance(null);
       };
+      const hooks = target[type] ?? (target[type] = []);
       hooks.push(wrappedHook);
     }
   };

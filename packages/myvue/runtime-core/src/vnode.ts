@@ -15,6 +15,7 @@ export type VNodeChildAtom = VNode | string | number | null
 export type VNodeArrayChildren = Array<VNodeArrayChildren | VNodeChildAtom>
 export type VNodeChildren = VNodeArrayChildren | string | Slots | null
 export type VNodeTypes = string | VNode | Component | typeof Text | typeof Fragment
+export type VNodeRef = { value: any }
 
 export interface VNode<
   HostNode = RendererNode,
@@ -29,6 +30,7 @@ export interface VNode<
   key: PropertyKey
   el: HostNode | null
   component: ComponentInternalInstance | null
+  ref: VNodeRef | null
 }
 
 export function isVNode(value: any): value is VNode {
@@ -53,6 +55,7 @@ export function createVNode(
     key: props?.key,
     el: null,
     component: null,
+    ref: props?.ref ?? null,
   } as VNode
 
   if (isString(type)) vnode.shapeFlag |= ShapeFlags.ELEMENT

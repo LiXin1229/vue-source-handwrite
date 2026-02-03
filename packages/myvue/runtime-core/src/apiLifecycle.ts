@@ -16,12 +16,13 @@ function createHook(type: LifecycleHooks) {
   return (hook: Hook) => {
     const target = getCurrentInstance()
     if (target) {
-      const hooks = target[type] ?? (target[type] = [])
+      // wrappedHook 保存了生命周期函数运行时的 instance 和 传入的 hook 函数
       const wrappedHook = () => {
-        setCurrentInstance(target) // 当生命周期调用时 保证currentInstance是正确的
+        setCurrentInstance(target)
         hook.call(target)
         setCurrentInstance(null)
       }
+      const hooks = target[type] ?? (target[type] = [])
       hooks.push(wrappedHook)
     }
   }

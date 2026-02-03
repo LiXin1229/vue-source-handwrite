@@ -10,6 +10,7 @@ import { getSequence } from './getSequence'
 import { updateProps } from './componentProps'
 import { ReactiveEffect } from '@myvue/reactivity'
 import { queueJob } from './scheduler'
+import { setRef } from './rendererTemplateRef'
 
 export interface RendererNode {
   [key: string]: any
@@ -76,7 +77,7 @@ export function createRenderer(
       n1 = null
     }
 
-    const { type, shapeFlag } = n2
+    const { type, ref, shapeFlag } = n2
     switch (type) {
       case Text:
         processText(n1, n2, container, anchor)
@@ -92,6 +93,10 @@ export function createRenderer(
           // 处理组件类型
           processComponent(n1, n2, container, anchor)
         }
+    }
+
+    if (ref) {
+      setRef(ref, n2)
     }
   }
 
@@ -296,7 +301,6 @@ export function createRenderer(
     const { props: prevProps } = n1
     const { props: nextProps } = n2
     const shouldUpdateComp = updateProps(instance, prevProps, nextProps)
-    console.log(instance)
     if (shouldUpdateComp || !instance.isMounted) {
       instance.update?.()
     }
