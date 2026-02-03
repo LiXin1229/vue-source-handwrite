@@ -1,6 +1,6 @@
 import { reactive, ref, watchEffect } from '@myvue/reactivity'
-import { Fragment, h, nodeOps, render, Text } from '@myvue/runtime-dom'
-import { describe, expect, test } from 'vitest'
+import { Fragment, h, nodeOps, render } from '@myvue/runtime-dom'
+import { describe, expect, test, vi } from 'vitest'
 
 describe('api: setup context', () => {
   test('should expose return values to template render context', () => {
@@ -81,7 +81,6 @@ describe('api: setup context', () => {
       inheritAttrs: false,
       setup(props: any, { attrs }: any) {
         return () => {
-          console.log('Child render')
           return h('div', attrs)
         }
       },
@@ -124,5 +123,55 @@ describe('api: setup context', () => {
     id.value = 'baz'
     await Promise.resolve()
     expect(root.innerHTML).toMatch(`<div>baz</div><div>bar</div>`)
+  })
+
+  test('context.emit', async () => {
+    const count = ref(0)
+    const spy = vi.fn()
+
+    const Parent = {
+      render: () =>
+        h(Child, {
+          count: count.value,
+          onInc: (newVal: number) => {
+            spy()
+            count.value = newVal
+          },
+        }),
+    }
+
+    const Child: any = {
+      props: {
+        count: {
+          type: Number,
+          default: 1,
+        },
+      },
+      setup(props: any, { emit }: any) {
+        return () =>
+          h(
+            'div',
+            {
+              onClick: () => {
+                emit('inc', props.count + 1)
+              },
+            },
+            props.count
+          )
+      },
+    }
+
+    const root = nodeOps.createElement('div')
+    render(h(Parent), root)
+    expect(root.innerHTML).toMatch(`<div>0</div>`)
+
+    // emit should trigger parent handler
+    // triggerEvent(root.children[0] as Element, 'click')
+    const div = root.querySelector('div')
+    console.log(div)
+    div?.click()
+    expect(spy).toHaveBeenCalled()
+    await Promise.resolve()
+    expect(root.innerHTML).toMatch(`<div>1</div>`)
   })
 })

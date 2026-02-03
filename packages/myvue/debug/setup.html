@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Document</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module">
+      import { ref, render, h } from '../dist/myvue.js'
+      const root = document.querySelector('#app')
+
+      function contextEmit() {
+        const count = ref(0)
+
+        const Parent = {
+          render: () =>
+            h(Child, {
+              count: count.value,
+              onInc: (newVal, other) => {
+                console.log('onInc: ', newVal, other)
+                count.value = newVal
+              },
+            }),
+        }
+
+        const Child = {
+          props: {
+            count: {
+              type: Number,
+              default: 1,
+            },
+          },
+          setup(props, { emit }) {
+            return () =>
+              h(
+                'button',
+                {
+                  onClick: () => {
+                    emit('inc', props.count + 1, String(props.count * 2))
+                  },
+                },
+                props.count
+              )
+          },
+        }
+
+        render(h(Parent), root)
+      }
+
+      contextEmit()
+    </script>
+  </body>
+</html>

@@ -6,11 +6,12 @@ import { isFunction, isObject } from '@myvue/shared'
 import { PatchFn, RendererElement, RendererNode } from './renderer'
 import { queueJob } from './scheduler'
 import { initSlots, Slots } from './componentSlots'
+import { EmitFn, emit } from './componentEmits'
+
+export type Data = Record<string, unknown>
 
 export type Component = FunctionalComponent | ComponentOptions
-
 type FunctionalComponent = (props: Data, ctx: Data) => VNode
-
 export interface ComponentOptions {
   setup?: (props: Data, ctx: Data) => ((data: Data) => VNode) | Data
   render?: (data: Data) => VNode
@@ -33,9 +34,21 @@ export type ComponentInternalInstance = {
   proxy: Data
   setupState: Data
   slots: Slots
+  emit?: EmitFn
 }
 
-export type Data = Record<string, unknown>
+export type SetupContext = {
+  attrs: Data
+  slots: Slots
+  emit: EmitFn
+}
+
+let currentInstance: ComponentInternalInstance | null = null
+const setCurrentInstance = (i: ComponentInternalInstance) => {
+  currentInstance = i
+}
+export const getCurrentInstance = () => currentInstance
+const unsetCurrentInstance = () => (currentInstance = null)
 
 export function createComponentInstance(vnode: VNode) {
   const { props: propsOptions = {} } = vnode.type as ComponentOptions
@@ -60,15 +73,19 @@ export function setupComponent(instance: ComponentInternalInstance) {
   initProps(instance, props)
   initSlots(instance, children)
   instance.proxy = createProxy(instance)
+  instance.emit = emit.bind(null, instance) // 等价于 instance.emit = (...args) => emit(instance, ...args)
 
   const { setup, data, render = () => createVNode({}) } = type as ComponentOptions
 
   if (setup) {
-    const setupContext = {
+    setCurrentInstance(instance)
+    const setupContext: SetupContext = {
       attrs: instance.attrs,
       slots: instance.slots,
+      emit: instance.emit,
     }
     const setupResult = setup(instance.props, setupContext)
+    unsetCurrentInstance()
     if (isFunction(setupResult)) {
       instance.render = setupResult
     } else if (isObject(setupResult)) {

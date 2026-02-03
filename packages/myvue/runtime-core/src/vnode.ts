@@ -1,7 +1,7 @@
 import { isArray, isFunction, isObject, isString, ShapeFlags } from '@myvue/shared'
 import { RendererElement, RendererNode } from './renderer'
 import { Component, ComponentInternalInstance } from './components'
-import { SlotFn, Slots } from './componentSlots'
+import { Slots } from './componentSlots'
 
 export const Text = Symbol.for('v-txt')
 export const Fragment = Symbol.for('v-fgt')

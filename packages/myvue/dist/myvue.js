@@ -66,6 +66,21 @@ function serializeText(node, indent, depth) {
   const padding = indent ? ` `.repeat(indent).repeat(depth) : ``;
   return padding + (node.type === "comment" /* COMMENT */ ? `<!--${node.text}-->` : node.text);
 }
+function triggerEvent(el, event, payload = []) {
+  const { eventListeners } = el;
+  if (eventListeners) {
+    const listener = eventListeners[event];
+    if (listener) {
+      if (isArray(listener)) {
+        for (let i = 0; i < listener.length; i++) {
+          listener[i](...payload);
+        }
+      } else {
+        listener(...payload);
+      }
+    }
+  }
+}
 
 // packages/myvue/reactivity/src/effect.ts
 var activeEffect;
@@ -626,11 +641,17 @@ function createVNode(type, props = null, children = null) {
   if (isString(type)) vnode.shapeFlag |= 1 /* ELEMENT */;
   else if (isObject(type)) vnode.shapeFlag |= 4 /* STATEFUL_COMPONENT */;
   else if (isFunction(type)) vnode.shapeFlag |= 2 /* FUNCTIONAL_COMPONENT */;
-  if (children) {
+  if (children !== null) {
     if (isString(children)) vnode.shapeFlag |= 8 /* TEXT_CHILDREN */;
-    else if (isArray(children)) vnode.shapeFlag |= 16 /* ARRAY_CHILDREN */;
-    else if (isObject(children)) vnode.shapeFlag |= 32 /* SLOTS_CHILDREN */;
-    else if (isFunction(children)) {
+    else if (isArray(children)) {
+      vnode.shapeFlag |= 16 /* ARRAY_CHILDREN */;
+      if (type === Fragment) {
+        vnode.children = normalizeChildren(children);
+      }
+    } else if (isObject(children)) {
+      vnode.shapeFlag |= 32 /* SLOTS_CHILDREN */;
+      vnode.children = normalizeSlot(children);
+    } else if (isFunction(children)) {
       vnode.shapeFlag |= 32 /* SLOTS_CHILDREN */;
       vnode.children = { default: vnode.children };
     } else {
@@ -640,6 +661,33 @@ function createVNode(type, props = null, children = null) {
   }
   return vnode;
 }
+var normalizeVNode = (vnode) => {
+  if (isString(vnode)) {
+    return createVNode(Text, null, String(vnode));
+  }
+  return vnode;
+};
+function normalizeChildren(children) {
+  if (children == null) {
+    return [];
+  } else if (isArray(children)) {
+    return children.map((c) => normalizeVNode(c));
+  } else if (isObject(children) && children.__v_isVNode) {
+    return [children];
+  } else {
+    return [createVNode(Text, null, String(children))];
+  }
+}
+var normalizeSlot = (rawSlots) => {
+  const normalized = {};
+  for (const key in rawSlots) {
+    normalized[key] = (...args) => {
+      const rawResult = rawSlots[key].apply(null, args);
+      return normalizeChildren(rawResult);
+    };
+  }
+  return normalized;
+};
 
 // packages/myvue/runtime-core/src/componentProps.ts
 function initProps(instance, rawProps) {
@@ -659,6 +707,8 @@ function initProps(instance, rawProps) {
   }
 }
 function updateProps(instance, prevProps, nextProps) {
+  if (prevProps === null) prevProps = {};
+  if (nextProps === null) nextProps = {};
   let hasPropsChanged = false;
   const nextKeys = Object.keys(nextProps);
   if (nextKeys.length !== Object.keys(prevProps).length) {
@@ -686,16 +736,19 @@ function updateProps(instance, prevProps, nextProps) {
 // packages/myvue/runtime-core/src/componentPublicInstance.ts
 var publicPropertiesMap = Object.assign(/* @__PURE__ */ Object.create(null), {
   $props: (i) => i.props,
-  $attrs: (i) => i.attrs
+  $attrs: (i) => i.attrs,
+  $slots: (i) => i.slots
 });
 function createProxy(instance) {
   return new Proxy(instance, {
     get(target, key) {
-      const { data, props } = target;
+      const { data, props, setupState } = target;
       if (data && hasOwn(data, key)) {
         return data[key];
-      } else if (props && hasOwn(props, key)) {
+      } else if (hasOwn(props, key)) {
         return props[key];
+      } else if (hasOwn(setupState, key)) {
+        return setupState[key];
       }
       const publicGetter = publicPropertiesMap[key];
       if (publicGetter) {
@@ -734,7 +787,31 @@ function flushJobs() {
   isFlushing = false;
 }
 
+// packages/myvue/runtime-core/src/componentSlots.ts
+function initSlots(instance, children) {
+  if (instance.vnode.shapeFlag & 32 /* SLOTS_CHILDREN */) {
+    if (children) {
+      instance.slots = children;
+    }
+  }
+}
+
+// packages/myvue/runtime-core/src/componentEmits.ts
+function emit(instance, event, ...args) {
+  const eventName = "on" + event[0].toLocaleUpperCase() + event.slice(1);
+  const handler = instance.vnode.props?.[eventName];
+  if (handler) {
+    handler.apply(null, args);
+  }
+}
+
 // packages/myvue/runtime-core/src/components.ts
+var currentInstance = null;
+var setCurrentInstance = (i) => {
+  currentInstance = i;
+};
+var getCurrentInstance = () => currentInstance;
+var unsetCurrentInstance = () => currentInstance = null;
 function createComponentInstance(vnode) {
   const { props: propsOptions = {} } = vnode.type;
   const instance = {
@@ -744,23 +821,46 @@ function createComponentInstance(vnode) {
     subTree: null,
     // 保存该组件 render 函数返回的 VNode 树
     isMounted: false,
-    update: null,
     propsOptions,
     // 组件的 props 选项
     props: {},
     // 保存响应式的属性
     attrs: {},
     // 保存普通的属性
-    proxy: {}
+    proxy: {},
     // 作为代理对象供外界访问
+    setupState: {},
+    // setup 函数返回的响应式数据
+    slots: {}
+    // 插槽
   };
   return instance;
 }
 function setupComponent(instance) {
-  const { props, type } = instance.vnode;
+  const { props, type, children } = instance.vnode;
   initProps(instance, props);
+  initSlots(instance, children);
   instance.proxy = createProxy(instance);
-  const data = type.data;
+  instance.emit = emit.bind(null, instance);
+  const { setup, data, render: render2 = () => createVNode({}) } = type;
+  if (setup) {
+    setCurrentInstance(instance);
+    const setupContext = {
+      attrs: instance.attrs,
+      slots: instance.slots,
+      emit: instance.emit
+    };
+    const setupResult = setup(instance.props, setupContext);
+    unsetCurrentInstance();
+    if (isFunction(setupResult)) {
+      instance.render = setupResult;
+    } else if (isObject(setupResult)) {
+      instance.setupState = proxyRefs(setupResult);
+    }
+  }
+  if (!instance.render) {
+    instance.render = render2;
+  }
   if (data) {
     if (isFunction(data)) {
       instance.data = reactive(data.call(instance.proxy));
@@ -770,7 +870,7 @@ function setupComponent(instance) {
   }
 }
 function setupRenderEffect(instance, container, anchor, patch) {
-  const { render: render2 = () => createVNode({}) } = instance.vnode.type;
+  const { render: render2 = () => createVNode({}) } = instance;
   const componentFn = () => {
     if (!instance.isMounted) {
       const subTree = render2.call(instance.proxy, instance.proxy);
@@ -1133,6 +1233,7 @@ export {
   createRenderer,
   createVNode,
   effect,
+  getCurrentInstance,
   h,
   hasOwn,
   isArray,
@@ -1147,6 +1248,9 @@ export {
   isSymbol,
   isVNode,
   nodeOps,
+  normalizeChildren,
+  normalizeSlot,
+  normalizeVNode,
   patchProp,
   postCleanEffect,
   preCleanEffect,
@@ -1171,6 +1275,7 @@ export {
   trackRefValue,
   trigger,
   triggerEffects,
+  triggerEvent,
   triggerRefValue,
   watch,
   watchEffect

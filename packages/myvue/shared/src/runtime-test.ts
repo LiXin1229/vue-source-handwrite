@@ -1,4 +1,4 @@
-import { isOn } from './general'
+import { isArray, isOn } from './general'
 
 export enum TestNodeTypes {
   TEXT = 'text',
@@ -79,4 +79,20 @@ function serializeElement(node: TestElement, indent: number, depth: number): str
 function serializeText(node: TestText | TestComment, indent: number, depth: number): string {
   const padding = indent ? ` `.repeat(indent).repeat(depth) : ``
   return padding + (node.type === TestNodeTypes.COMMENT ? `<!--${node.text}-->` : node.text)
+}
+
+export function triggerEvent(el: TestElement, event: string, payload: any[] = []) {
+  const { eventListeners } = el
+  if (eventListeners) {
+    const listener = eventListeners[event]
+    if (listener) {
+      if (isArray(listener)) {
+        for (let i = 0; i < listener.length; i++) {
+          listener[i](...payload)
+        }
+      } else {
+        listener(...payload)
+      }
+    }
+  }
 }

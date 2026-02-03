@@ -1,14 +1,5 @@
-import { isArray, isObject } from '@myvue/shared'
-import {
-  createVNode,
-  isVNode,
-  VNode,
-  VNodeArrayChildren,
-  VNodeChildren,
-  VNodeProps,
-  VNodeTypes,
-} from './vnode'
-import { Slot } from './componentSlots'
+import { isObject } from '@myvue/shared'
+import { createVNode, isVNode, VNode, VNodeChildren, VNodeProps, VNodeTypes } from './vnode'
 
 export function h(
   type: VNodeTypes,
