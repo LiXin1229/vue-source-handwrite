@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Document</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module">
+      import { ref, render, h, onBeforeUnmount, Fragment } from '../dist/myvue.js'
+      const root = document.querySelector('#app')
+
+      function testOnBeforeUnmount() {
+        const toggle = ref(true)
+
+        const Comp = {
+          setup() {
+            return () => (toggle.value ? h(Child) : null)
+          },
+        }
+
+        const Child = {
+          setup() {
+            onBeforeUnmount(() => {
+              console.log('onBeforeUnmount')
+            })
+            return () => h('div', 'Child')
+          },
+        }
+
+        render(h(Comp), root)
+
+        const button = document.createElement('button')
+        button.innerHTML = toggle.value
+        root.insertBefore(button, null)
+        button.addEventListener('click', () => {
+          toggle.value = !toggle.value
+          button.innerHTML = toggle.value
+        })
+      }
+
+      testOnBeforeUnmount()
+    </script>
+  </body>
+</html>

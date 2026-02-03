@@ -9,6 +9,11 @@ var isPlainObject = (val) => Object.prototype.toString.call(val) === "[object Ob
 var hasOwn = (val, key) => Object.prototype.hasOwnProperty.call(val, key);
 var isOn = (key) => key.charCodeAt(0) === 111 && key.charCodeAt(1) === 110 && // uppercase letter
 (key.charCodeAt(2) > 122 || key.charCodeAt(2) < 97);
+var invokeArrayFns = (fns) => {
+  for (let i = 0; i < fns.length; i++) {
+    fns[i]();
+  }
+};
 
 // packages/myvue/shared/src/shapeFlags.ts
 var ShapeFlags = /* @__PURE__ */ ((ShapeFlags2) => {
@@ -769,24 +774,6 @@ function createProxy(instance) {
   });
 }
 
-// packages/myvue/runtime-core/src/scheduler.ts
-var queue = [];
-var isFlushing = false;
-function queueJob(job) {
-  if (!queue.includes(job)) {
-    queue.push(job);
-  }
-  if (!isFlushing) {
-    isFlushing = true;
-    Promise.resolve().then(flushJobs);
-  }
-}
-function flushJobs() {
-  queue.forEach((job) => job());
-  queue.length = 0;
-  isFlushing = false;
-}
-
 // packages/myvue/runtime-core/src/componentSlots.ts
 function initSlots(instance, children) {
   if (instance.vnode.shapeFlag & 32 /* SLOTS_CHILDREN */) {
@@ -811,7 +798,6 @@ var setCurrentInstance = (i) => {
   currentInstance = i;
 };
 var getCurrentInstance = () => currentInstance;
-var unsetCurrentInstance = () => currentInstance = null;
 function createComponentInstance(vnode) {
   const { props: propsOptions = {} } = vnode.type;
   const instance = {
@@ -851,7 +837,7 @@ function setupComponent(instance) {
       emit: instance.emit
     };
     const setupResult = setup(instance.props, setupContext);
-    unsetCurrentInstance();
+    setCurrentInstance(null);
     if (isFunction(setupResult)) {
       instance.render = setupResult;
     } else if (isObject(setupResult)) {
@@ -868,33 +854,6 @@ function setupComponent(instance) {
       console.warn("The data option must be a function.");
     }
   }
-}
-function setupRenderEffect(instance, container, anchor, patch) {
-  const { render: render2 = () => createVNode({}) } = instance;
-  const componentFn = () => {
-    if (!instance.isMounted) {
-      const subTree = render2.call(instance.proxy, instance.proxy);
-      if (Object.keys(instance.attrs).length > 0) {
-        subTree.props = { ...subTree.props, ...instance.attrs };
-      }
-      patch(null, subTree, container, anchor);
-      instance.subTree = subTree;
-      instance.isMounted = true;
-    } else {
-      const subTree = render2.call(instance.proxy, instance.proxy);
-      if (Object.keys(instance.attrs).length > 0) {
-        subTree.props = { ...subTree.props, ...instance.attrs };
-      }
-      patch(instance.subTree, subTree, container, anchor);
-      instance.subTree = subTree;
-    }
-  };
-  const update = () => {
-    effect3.run();
-  };
-  instance.update = update;
-  const effect3 = new ReactiveEffect(componentFn, () => queueJob(update));
-  update();
 }
 
 // packages/myvue/runtime-core/src/getSequence.ts
@@ -938,6 +897,24 @@ function getSequence(nums) {
     }
     return left;
   }
+}
+
+// packages/myvue/runtime-core/src/scheduler.ts
+var queue = [];
+var isFlushing = false;
+function queueJob(job) {
+  if (!queue.includes(job)) {
+    queue.push(job);
+  }
+  if (!isFlushing) {
+    isFlushing = true;
+    Promise.resolve().then(flushJobs);
+  }
+}
+function flushJobs() {
+  queue.forEach((job) => job());
+  queue.length = 0;
+  isFlushing = false;
 }
 
 // packages/myvue/runtime-core/src/renderer.ts
@@ -1043,12 +1020,76 @@ function createRenderer(options) {
     setupComponent(instance);
     setupRenderEffect(instance, container, anchor, patch);
   };
+  const unmountComponent = (instance) => {
+    if (instance) {
+      const { bum, um } = instance;
+      if (bum) {
+        invokeArrayFns(bum);
+      }
+      unmount(instance.subTree);
+      instance.isMounted = false;
+      if (um) {
+        invokeArrayFns(um);
+      }
+    }
+  };
+  const setupRenderEffect = (instance, container, anchor, patch2) => {
+    const { render: render3 = () => createVNode({}) } = instance;
+    const componentFn = () => {
+      if (!instance.isMounted) {
+        const { bm, m } = instance;
+        if (bm) {
+          invokeArrayFns(bm);
+        }
+        const subTree = render3.call(instance.proxy, instance.proxy);
+        if (subTree) {
+          if (Object.keys(instance.attrs).length > 0) {
+            subTree.props = { ...subTree.props, ...instance.attrs };
+          }
+          patch2(null, subTree, container, anchor);
+          instance.subTree = subTree;
+          instance.isMounted = true;
+          if (m) {
+            invokeArrayFns(m);
+          }
+        }
+      } else {
+        const { bu, u } = instance;
+        if (bu) {
+          invokeArrayFns(bu);
+        }
+        const subTree = render3.call(instance.proxy, instance.proxy);
+        if (subTree !== null) {
+          if (Object.keys(instance.attrs).length > 0) {
+            subTree.props = { ...subTree.props, ...instance.attrs };
+          }
+          patch2(instance.subTree, subTree, container, anchor);
+          instance.subTree = subTree;
+          if (u) {
+            invokeArrayFns(u);
+          }
+        } else {
+          if (instance.subTree) {
+            unmount(instance.subTree);
+            instance.subTree = null;
+          }
+        }
+      }
+    };
+    const update = () => {
+      effect3.run();
+    };
+    instance.update = update;
+    const effect3 = new ReactiveEffect(componentFn, () => queueJob(update));
+    update();
+  };
   const updateComponent = (n1, n2, container, anchor) => {
     const instance = n2.component = n1.component;
     const { props: prevProps } = n1;
     const { props: nextProps } = n2;
     const shouldUpdateComp = updateProps(instance, prevProps, nextProps);
-    if (shouldUpdateComp) {
+    console.log(instance);
+    if (shouldUpdateComp || !instance.isMounted) {
       instance.update?.();
     }
   };
@@ -1167,7 +1208,7 @@ function createRenderer(options) {
     if (type === Fragment) {
       unmountChildren(vnode.children, vnode.el);
     } else if (shapeFlag & 6 /* COMPONENT */) {
-      unmount(vnode.component.subTree);
+      unmountComponent(vnode.component);
     }
     if (vnode.el) hostRemove(vnode.el);
   };
@@ -1208,6 +1249,37 @@ function h(type, propsOrChildren, children) {
   }
 }
 
+// packages/myvue/runtime-core/src/apiLifecycle.ts
+var LifecycleHooks = /* @__PURE__ */ ((LifecycleHooks2) => {
+  LifecycleHooks2["BEFORE_MOUNT"] = "bm";
+  LifecycleHooks2["MOUNTED"] = "m";
+  LifecycleHooks2["BEFORE_UPDATE"] = "bu";
+  LifecycleHooks2["UPDATED"] = "u";
+  LifecycleHooks2["BEFORE_UNMOUNT"] = "bum";
+  LifecycleHooks2["UNMOUNTED"] = "um";
+  return LifecycleHooks2;
+})(LifecycleHooks || {});
+function createHook(type) {
+  return (hook) => {
+    const target = getCurrentInstance();
+    if (target) {
+      const hooks = target[type] ?? (target[type] = []);
+      const wrappedHook = () => {
+        setCurrentInstance(target);
+        hook.call(target);
+        setCurrentInstance(null);
+      };
+      hooks.push(wrappedHook);
+    }
+  };
+}
+var onBeforeMount = createHook("bm" /* BEFORE_MOUNT */);
+var onMounted = createHook("m" /* MOUNTED */);
+var onBeforeUpdate = createHook("bu" /* BEFORE_UPDATE */);
+var onUpdated = createHook("u" /* UPDATED */);
+var onBeforeUnmount = createHook("bum" /* BEFORE_UNMOUNT */);
+var onUnmounted = createHook("um" /* UNMOUNTED */);
+
 // packages/myvue/runtime-dom/src/index.ts
 var rendererOptions = Object.assign({ patchProp }, nodeOps);
 var renderer;
@@ -1220,6 +1292,7 @@ function render(vnode, container) {
 export {
   EMPTY_OBJ,
   Fragment,
+  LifecycleHooks,
   NodeOpTypes,
   ReactiveEffect,
   ShapeFlags,
@@ -1236,6 +1309,7 @@ export {
   getCurrentInstance,
   h,
   hasOwn,
+  invokeArrayFns,
   isArray,
   isFunction,
   isObject,
@@ -1251,6 +1325,12 @@ export {
   normalizeChildren,
   normalizeSlot,
   normalizeVNode,
+  onBeforeMount,
+  onBeforeUnmount,
+  onBeforeUpdate,
+  onMounted,
+  onUnmounted,
+  onUpdated,
   patchProp,
   postCleanEffect,
   preCleanEffect,
@@ -1263,8 +1343,8 @@ export {
   rendererOptions,
   serialize,
   serializeInner,
+  setCurrentInstance,
   setupComponent,
-  setupRenderEffect,
   targetMap,
   toRaw,
   toReactive,

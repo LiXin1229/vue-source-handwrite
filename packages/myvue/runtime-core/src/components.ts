@@ -2,18 +2,20 @@ import { proxyRefs, reactive, ReactiveEffect } from '@myvue/reactivity'
 import { createVNode, VNode } from './vnode'
 import { initProps } from './componentProps'
 import { createProxy } from './componentPublicInstance'
-import { isFunction, isObject } from '@myvue/shared'
+import { invokeArrayFns, isFunction, isObject } from '@myvue/shared'
 import { PatchFn, RendererElement, RendererNode } from './renderer'
 import { queueJob } from './scheduler'
 import { initSlots, Slots } from './componentSlots'
 import { EmitFn, emit } from './componentEmits'
+import { LifecycleHook, LifecycleHooks } from './apiLifecycle'
 
 export type Data = Record<string, unknown>
+export type SetupResult = ((data: Data) => VNode | null) | Data
 
 export type Component = FunctionalComponent | ComponentOptions
 type FunctionalComponent = (props: Data, ctx: Data) => VNode
 export interface ComponentOptions {
-  setup?: (props: Data, ctx: Data) => ((data: Data) => VNode) | Data
+  setup?: (props: Data, ctx: Data) => SetupResult
   render?: (data: Data) => VNode
   data?: () => Data
   props?: Data
@@ -27,7 +29,7 @@ export type ComponentInternalInstance = {
   subTree: VNode | null
   isMounted: boolean
   update?: () => void
-  render?: (data: Data) => VNode
+  render?: (data: Data) => VNode | null
   propsOptions: Data
   props: Data
   attrs: Data
@@ -35,6 +37,12 @@ export type ComponentInternalInstance = {
   setupState: Data
   slots: Slots
   emit?: EmitFn
+  [LifecycleHooks.BEFORE_MOUNT]?: LifecycleHook
+  [LifecycleHooks.MOUNTED]?: LifecycleHook
+  [LifecycleHooks.BEFORE_UPDATE]?: LifecycleHook
+  [LifecycleHooks.UPDATED]?: LifecycleHook
+  [LifecycleHooks.BEFORE_UNMOUNT]?: LifecycleHook
+  [LifecycleHooks.UNMOUNTED]?: LifecycleHook
 }
 
 export type SetupContext = {
@@ -44,11 +52,10 @@ export type SetupContext = {
 }
 
 let currentInstance: ComponentInternalInstance | null = null
-const setCurrentInstance = (i: ComponentInternalInstance) => {
+export const setCurrentInstance = (i: ComponentInternalInstance | null) => {
   currentInstance = i
 }
 export const getCurrentInstance = () => currentInstance
-const unsetCurrentInstance = () => (currentInstance = null)
 
 export function createComponentInstance(vnode: VNode) {
   const { props: propsOptions = {} } = vnode.type as ComponentOptions
@@ -85,7 +92,7 @@ export function setupComponent(instance: ComponentInternalInstance) {
       emit: instance.emit,
     }
     const setupResult = setup(instance.props, setupContext)
-    unsetCurrentInstance()
+    setCurrentInstance(null)
     if (isFunction(setupResult)) {
       instance.render = setupResult
     } else if (isObject(setupResult)) {
@@ -103,46 +110,4 @@ export function setupComponent(instance: ComponentInternalInstance) {
       console.warn('The data option must be a function.')
     }
   }
-}
-
-export function setupRenderEffect(
-  instance: ComponentInternalInstance,
-  container: RendererElement,
-  anchor: RendererNode | null,
-  patch: PatchFn
-) {
-  const { render = () => createVNode({}) } = instance
-
-  const componentFn = () => {
-    if (!instance.isMounted) {
-      // 首次挂载
-      const subTree = render.call(instance.proxy, instance.proxy)
-
-      if (Object.keys(instance.attrs).length > 0) {
-        // 将组件的 attrs 透传给 subTree
-        subTree.props = { ...subTree.props, ...instance.attrs }
-      }
-
-      patch(null, subTree, container, anchor)
-      instance.subTree = subTree
-      instance.isMounted = true
-    } else {
-      // 更新
-      const subTree = render.call(instance.proxy, instance.proxy)
-
-      if (Object.keys(instance.attrs).length > 0) {
-        subTree.props = { ...subTree.props, ...instance.attrs }
-      }
-
-      patch(instance.subTree, subTree, container, anchor)
-      instance.subTree = subTree
-    }
-  }
-  const update = () => {
-    effect.run()
-  }
-  instance.update = update
-
-  const effect = new ReactiveEffect(componentFn, () => queueJob(update))
-  update()
 }

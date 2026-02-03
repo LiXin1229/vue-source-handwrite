@@ -16,3 +16,9 @@ export const isOn = (key: string) =>
   key.charCodeAt(1) === 110 /* n */ &&
   // uppercase letter
   (key.charCodeAt(2) > 122 || key.charCodeAt(2) < 97)
+
+export const invokeArrayFns = (fns: Function[]) => {
+  for (let i = 0; i < fns.length; i++) {
+    fns[i]() // 调用钩子方法
+  }
+}

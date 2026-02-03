@@ -11,11 +11,9 @@ export type VNodeProps = {
   ref_for?: boolean
   ref_key?: string
 }
-
-export type VNodeArrayChildren = Array<VNodeArrayChildren | VNode | string>
-
+export type VNodeChildAtom = VNode | string | number | null
+export type VNodeArrayChildren = Array<VNodeArrayChildren | VNodeChildAtom>
 export type VNodeChildren = VNodeArrayChildren | string | Slots | null
-
 export type VNodeTypes = string | VNode | Component | typeof Text | typeof Fragment
 
 export interface VNode<

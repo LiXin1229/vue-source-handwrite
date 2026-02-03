@@ -168,7 +168,6 @@ describe('api: setup context', () => {
     // emit should trigger parent handler
     // triggerEvent(root.children[0] as Element, 'click')
     const div = root.querySelector('div')
-    console.log(div)
     div?.click()
     expect(spy).toHaveBeenCalled()
     await Promise.resolve()

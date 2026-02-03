@@ -1,10 +1,17 @@
 import { isObject } from '@myvue/shared'
-import { createVNode, isVNode, VNode, VNodeChildren, VNodeProps, VNodeTypes } from './vnode'
+import {
+  createVNode,
+  isVNode,
+  VNodeChildAtom,
+  VNodeChildren,
+  VNodeProps,
+  VNodeTypes,
+} from './vnode'
 
 export function h(
   type: VNodeTypes,
-  propsOrChildren?: (VNodeProps & Record<string, unknown>) | VNodeChildren | VNode | null,
-  children?: string | VNodeChildren | VNode
+  propsOrChildren?: (VNodeProps & Record<string, unknown>) | VNodeChildren | VNodeChildAtom,
+  children?: VNodeChildren | VNodeChildAtom
 ) {
   const l = arguments.length
   if (l === 2) {

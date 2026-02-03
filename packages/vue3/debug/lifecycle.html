@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Document</title>
+    <script src="../core-3.4.23/packages/vue/dist/vue.global.js"></script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script>
+      const { createApp, ref, render, h, onBeforeUnmount } = Vue
+
+      function testOnBeforeUnmount() {
+        const toggle = ref(true)
+        const root = document.createElement('div')
+
+        const Comp = {
+          setup() {
+            return () => (toggle.value ? h(Child) : null)
+          },
+        }
+
+        const Child = {
+          setup() {
+            onBeforeUnmount(() => {
+              console.log('onBeforeUnmount')
+            })
+            return () => h('div')
+          },
+        }
+
+        render(h(Comp), root)
+
+        toggle.value = false
+      }
+
+      testOnBeforeUnmount()
+    </script>
+  </body>
+</html>

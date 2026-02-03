@@ -1,14 +1,15 @@
-import { EMPTY_OBJ, ShapeFlags } from '@myvue/shared'
-import { isSameVNodeType, VNode, VNodeArrayChildren, Text, Fragment } from './vnode'
+import { EMPTY_OBJ, invokeArrayFns, ShapeFlags } from '@myvue/shared'
+import { isSameVNodeType, VNode, VNodeArrayChildren, Text, Fragment, createVNode } from './vnode'
 import {
   ComponentInternalInstance,
   createComponentInstance,
   Data,
   setupComponent,
-  setupRenderEffect,
 } from './components'
 import { getSequence } from './getSequence'
 import { updateProps } from './componentProps'
+import { ReactiveEffect } from '@myvue/reactivity'
+import { queueJob } from './scheduler'
 
 export interface RendererNode {
   [key: string]: any
@@ -76,8 +77,6 @@ export function createRenderer(
     }
 
     const { type, shapeFlag } = n2
-    // console.log(type, shapeFlag)
-
     switch (type) {
       case Text:
         processText(n1, n2, container, anchor)
@@ -208,6 +207,85 @@ export function createRenderer(
     setupRenderEffect(instance, container, anchor, patch)
   }
 
+  const unmountComponent = (instance: ComponentInternalInstance | null) => {
+    if (instance) {
+      const { bum, um } = instance
+      if (bum) {
+        invokeArrayFns(bum)
+      }
+      unmount(instance.subTree as VNode)
+      instance.isMounted = false
+      if (um) {
+        invokeArrayFns(um)
+      }
+    }
+  }
+
+  const setupRenderEffect = (
+    instance: ComponentInternalInstance,
+    container: RendererElement,
+    anchor: RendererNode | null,
+    patch: PatchFn
+  ) => {
+    const { render = () => createVNode({}) } = instance
+
+    const componentFn = () => {
+      if (!instance.isMounted) {
+        // 首次挂载
+        const { bm, m } = instance
+        if (bm) {
+          invokeArrayFns(bm) // beforeMount
+        }
+
+        const subTree = render.call(instance.proxy, instance.proxy)
+        if (subTree) {
+          if (Object.keys(instance.attrs).length > 0) {
+            // 将组件的 attrs 透传给 subTree
+            subTree.props = { ...subTree.props, ...instance.attrs }
+          }
+          patch(null, subTree, container, anchor)
+          instance.subTree = subTree
+          instance.isMounted = true
+
+          if (m) {
+            invokeArrayFns(m)
+          }
+        }
+      } else {
+        // 更新
+        const { bu, u } = instance
+        if (bu) {
+          invokeArrayFns(bu)
+        }
+
+        const subTree = render.call(instance.proxy, instance.proxy)
+        if (subTree !== null) {
+          if (Object.keys(instance.attrs).length > 0) {
+            subTree.props = { ...subTree.props, ...instance.attrs }
+          }
+          patch(instance.subTree, subTree, container, anchor)
+          instance.subTree = subTree
+
+          if (u) {
+            invokeArrayFns(u)
+          }
+        } else {
+          if (instance.subTree) {
+            unmount(instance.subTree)
+            instance.subTree = null
+          }
+        }
+      }
+    }
+    const update = () => {
+      effect.run()
+    }
+    instance.update = update
+
+    const effect = new ReactiveEffect(componentFn, () => queueJob(update))
+    update()
+  }
+
   const updateComponent = (
     n1: VNode,
     n2: VNode,
@@ -218,7 +296,8 @@ export function createRenderer(
     const { props: prevProps } = n1
     const { props: nextProps } = n2
     const shouldUpdateComp = updateProps(instance, prevProps, nextProps)
-    if (shouldUpdateComp) {
+    console.log(instance)
+    if (shouldUpdateComp || !instance.isMounted) {
       instance.update?.()
     }
   }
@@ -403,7 +482,7 @@ export function createRenderer(
     if (type === Fragment) {
       unmountChildren(vnode.children as VNode[], vnode.el!)
     } else if (shapeFlag & ShapeFlags.COMPONENT) {
-      unmount(vnode.component!.subTree as VNode)
+      unmountComponent(vnode.component)
     }
     if (vnode.el) hostRemove(vnode.el)
   }
