@@ -1305,16 +1305,276 @@ function ensureRenderer() {
 function render(vnode, container) {
   return ensureRenderer().render(vnode, container);
 }
+
+// packages/myvue/compiler-core/src/ast.ts
+var Namespaces = /* @__PURE__ */ ((Namespaces2) => {
+  Namespaces2[Namespaces2["HTML"] = 0] = "HTML";
+  Namespaces2[Namespaces2["SVG"] = 1] = "SVG";
+  Namespaces2[Namespaces2["MATH_ML"] = 2] = "MATH_ML";
+  return Namespaces2;
+})(Namespaces || {});
+var NodeTypes = /* @__PURE__ */ ((NodeTypes2) => {
+  NodeTypes2[NodeTypes2["ROOT"] = 0] = "ROOT";
+  NodeTypes2[NodeTypes2["ELEMENT"] = 1] = "ELEMENT";
+  NodeTypes2[NodeTypes2["TEXT"] = 2] = "TEXT";
+  NodeTypes2[NodeTypes2["COMMENT"] = 3] = "COMMENT";
+  NodeTypes2[NodeTypes2["SIMPLE_EXPRESSION"] = 4] = "SIMPLE_EXPRESSION";
+  NodeTypes2[NodeTypes2["INTERPOLATION"] = 5] = "INTERPOLATION";
+  NodeTypes2[NodeTypes2["ATTRIBUTE"] = 6] = "ATTRIBUTE";
+  NodeTypes2[NodeTypes2["DIRECTIVE"] = 7] = "DIRECTIVE";
+  NodeTypes2[NodeTypes2["COMPOUND_EXPRESSION"] = 8] = "COMPOUND_EXPRESSION";
+  NodeTypes2[NodeTypes2["IF"] = 9] = "IF";
+  NodeTypes2[NodeTypes2["IF_BRANCH"] = 10] = "IF_BRANCH";
+  NodeTypes2[NodeTypes2["FOR"] = 11] = "FOR";
+  NodeTypes2[NodeTypes2["TEXT_CALL"] = 12] = "TEXT_CALL";
+  NodeTypes2[NodeTypes2["VNODE_CALL"] = 13] = "VNODE_CALL";
+  NodeTypes2[NodeTypes2["JS_CALL_EXPRESSION"] = 14] = "JS_CALL_EXPRESSION";
+  NodeTypes2[NodeTypes2["JS_OBJECT_EXPRESSION"] = 15] = "JS_OBJECT_EXPRESSION";
+  NodeTypes2[NodeTypes2["JS_PROPERTY"] = 16] = "JS_PROPERTY";
+  NodeTypes2[NodeTypes2["JS_ARRAY_EXPRESSION"] = 17] = "JS_ARRAY_EXPRESSION";
+  NodeTypes2[NodeTypes2["JS_FUNCTION_EXPRESSION"] = 18] = "JS_FUNCTION_EXPRESSION";
+  NodeTypes2[NodeTypes2["JS_CONDITIONAL_EXPRESSION"] = 19] = "JS_CONDITIONAL_EXPRESSION";
+  NodeTypes2[NodeTypes2["JS_CACHE_EXPRESSION"] = 20] = "JS_CACHE_EXPRESSION";
+  return NodeTypes2;
+})(NodeTypes || {});
+var ConstantTypes = /* @__PURE__ */ ((ConstantTypes2) => {
+  ConstantTypes2[ConstantTypes2["NOT_CONSTANT"] = 0] = "NOT_CONSTANT";
+  ConstantTypes2[ConstantTypes2["CAN_SKIP_PATCH"] = 1] = "CAN_SKIP_PATCH";
+  ConstantTypes2[ConstantTypes2["CAN_HOIST"] = 2] = "CAN_HOIST";
+  ConstantTypes2[ConstantTypes2["CAN_STRINGIFY"] = 3] = "CAN_STRINGIFY";
+  return ConstantTypes2;
+})(ConstantTypes || {});
+var ElementTypes = /* @__PURE__ */ ((ElementTypes2) => {
+  ElementTypes2[ElementTypes2["ELEMENT"] = 0] = "ELEMENT";
+  ElementTypes2[ElementTypes2["COMPONENT"] = 1] = "COMPONENT";
+  ElementTypes2[ElementTypes2["SLOT"] = 2] = "SLOT";
+  ElementTypes2[ElementTypes2["TEMPLATE"] = 3] = "TEMPLATE";
+  return ElementTypes2;
+})(ElementTypes || {});
+
+// packages/myvue/compiler-core/src/parse.ts
+function createParserContext(content) {
+  return {
+    line: 1,
+    // 当前行号（从1开始）
+    column: 1,
+    // 当前列号（从1开始）
+    offset: 0,
+    // 当前字符在整个原始字符串中的偏移量（从0开始） -> 光标处
+    source: content,
+    // source会不停的被截取
+    originalSource: content
+    // 原始内容
+  };
+}
+function createRoot(children, source = "") {
+  return {
+    type: 0 /* ROOT */,
+    source,
+    children
+  };
+}
+function parseChildren(context) {
+  const children = [];
+  while (context.source !== "") {
+    let node;
+    const s = context.source;
+    if (s.startsWith("{{")) {
+      node = parseInterpolation(context);
+    } else if (s[0] === "<") {
+      node = parseElement(context);
+    } else {
+      node = parseText(context);
+    }
+    children.push(node);
+  }
+  return children;
+}
+function parseInterpolation(context) {
+  const start = getCursor(context);
+  const closeIndex = context.source.indexOf("}}", 2);
+  const preTrimLength = closeIndex - 2;
+  updateContext(context, "{{");
+  const preTrimContent = context.source.slice(0, preTrimLength);
+  const content = preTrimContent.trim();
+  const startOffest = preTrimContent.indexOf(content);
+  if (startOffest > 0) {
+    updateContext(context, startOffest);
+  }
+  const innerStart = getCursor(context);
+  updateContext(context, content.length);
+  const contentNode = {
+    type: 4 /* SIMPLE_EXPRESSION */,
+    isStatic: false,
+    constType: 0 /* NOT_CONSTANT */,
+    content,
+    loc: getSelection(context, innerStart)
+  };
+  updateContext(context, preTrimLength - content.length - startOffest);
+  updateContext(context, "}}");
+  const node = {
+    type: 5 /* INTERPOLATION */,
+    content: contentNode,
+    loc: getSelection(context, start)
+  };
+  return node;
+}
+function parseElement(context) {
+  const ele = parseTag(context);
+  console.log(ele);
+  return ele;
+}
+function parseTag(context) {
+  const start = getCursor(context);
+  const match = /^<\/?([a-z][^ \t\r\n/>]*)/.exec(context.source);
+  if (match) {
+    const tag = match[1];
+    updateContext(context, match[0].length);
+    advanceSpaces(context);
+    const isSelfClosing = context.source.startsWith("/>");
+    if (isSelfClosing) {
+      updateContext(context, "/>");
+      return createSelfClosingElement(context, tag, start);
+    } else {
+      updateContext(context, ">");
+    }
+    const endTagRange = getEndTagRange(context, tag);
+    const childrenSource = context.source.slice(0, endTagRange?.start);
+    const tailSource = context.source.slice(endTagRange?.end);
+    context.source = childrenSource;
+    const children = parseChildren(context);
+    updateContext(context, endTagRange?.length);
+    context.source = tailSource;
+    const node = {
+      type: 1 /* ELEMENT */,
+      tagType: 0 /* ELEMENT */,
+      tag,
+      props: [],
+      children,
+      loc: getSelection(context, start),
+      codegenNode: void 0,
+      ns: 0 /* HTML */
+    };
+    return node;
+  } else {
+    console.error("Invalid tag syntax");
+    updateContext(context, "<");
+    return null;
+  }
+}
+function getEndTagRange(context, tag) {
+  const s = context.source;
+  for (let i = s.length - 2; i >= 0; i--) {
+    if (s[i] === "<" && s[i + 1] === "/") {
+      if (tag === s.slice(i + 2, i + 2 + tag.length)) {
+        const end = s.lastIndexOf(">");
+        if (end !== -1) {
+          return {
+            start: i,
+            end: end + 1,
+            length: end + 1 - i
+          };
+        } else {
+          console.error("Format error");
+        }
+      } else {
+        console.error(`Missing end tag for <${tag}>`);
+      }
+    }
+  }
+  return {
+    start: s.length,
+    end: s.length,
+    length: 0
+  };
+}
+function createSelfClosingElement(context, tag, start) {
+  const node = {
+    type: 1 /* ELEMENT */,
+    tagType: 0 /* ELEMENT */,
+    tag,
+    props: [],
+    children: [],
+    loc: getSelection(context, start),
+    codegenNode: void 0,
+    isSelfClosing: true,
+    ns: 0 /* HTML */
+  };
+  return node;
+}
+function parseText(context) {
+  const tokens = ["<", "{{"];
+  let endIndex = context.source.length;
+  for (const token of tokens) {
+    const index = context.source.indexOf(token, 1);
+    if (index !== -1 && index < endIndex) {
+      endIndex = index;
+    }
+  }
+  const content = context.source.slice(0, endIndex);
+  const start = getCursor(context);
+  updateContext(context, endIndex);
+  const node = {
+    type: 2 /* TEXT */,
+    content,
+    loc: getSelection(context, start)
+  };
+  return node;
+}
+function updateContext(context, lengthOrString) {
+  const endIndex = isString(lengthOrString) ? lengthOrString.length : lengthOrString;
+  let linesCount = 0;
+  let linePos = -1;
+  for (let i = 0; i < endIndex; i++) {
+    if (context.source.charCodeAt(i) === 10) {
+      linesCount++;
+      linePos = i;
+    }
+  }
+  context.offset += endIndex;
+  context.line += linesCount;
+  context.column = linePos == -1 ? context.column + endIndex : endIndex - linePos;
+  context.source = context.source.slice(endIndex);
+}
+function advanceSpaces(context) {
+  const match = /^[ \t\r\n]+/.exec(context.source);
+  if (match) {
+    updateContext(context, match[0].length);
+  }
+}
+function getCursor(context) {
+  let { line, column, offset } = context;
+  return { line, column, offset };
+}
+function getSelection(context, start) {
+  const end = getCursor(context);
+  return {
+    start,
+    end,
+    source: context.originalSource.slice(start.offset, end.offset)
+  };
+}
+function baseParse(template) {
+  const context = createParserContext(template);
+  const children = parseChildren(context);
+  const root = createRoot(children);
+  return root;
+}
 export {
+  ConstantTypes,
   EMPTY_OBJ,
+  ElementTypes,
   Fragment,
   LifecycleHooks,
+  Namespaces,
   NodeOpTypes,
+  NodeTypes,
   ReactiveEffect,
   ShapeFlags,
   TestNodeTypes,
   Text,
   activeEffect,
+  baseParse,
   cleanupDepEffect,
   computed,
   createComponentInstance,

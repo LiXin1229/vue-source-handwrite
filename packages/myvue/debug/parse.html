@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Document</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module">
+      import { baseParse } from '../dist/myvue.js'
+
+      function testText() {
+        const ast = baseParse('hello')
+        const text = ast.children[0]
+        console.log(text)
+      }
+
+      function testTextAndElement() {
+        const ast = baseParse('text <div>inner</div>')
+        console.log(ast)
+      }
+
+      function testInterpolation() {
+        const ast = baseParse('{{message  }}')
+        console.log(ast)
+      }
+
+      function testTwoLine() {
+        const ast = baseParse('line1\nline2')
+        console.log(ast)
+      }
+
+      function testElement() {
+        const ast = baseParse('<div>hello</div>world')
+        console.log(ast)
+      }
+
+      function testEmptyElement() {
+        const ast = baseParse('<div></div>')
+        console.log(ast.children[0])
+      }
+
+      function testNestElement() {
+        const ast = baseParse('<div><p>hello</p></div>')
+        console.log(ast.children[0])
+      }
+
+      function testSelfClosing() {
+        const ast = baseParse('<div/>after')
+        const element = ast.children[0]
+        console.log(element)
+      }
+
+      function testElementAndInterpolation() {
+        const ast = baseParse('<div> {{ name }} </div>')
+        const element = ast.children[0]
+        console.log(element)
+      }
+
+      // console.log('<div></div>'.slice(0, -6))
+      // console.log('</div>te'.lastIndexOf('>'))
+
+      // testText()
+      // testTextAndElement()
+      // testInterpolation()
+      // testTwoLine()
+      // testElement()
+      // testEmptyElement()
+      // testNestElement()
+      // testSelfClosing()
+      testElementAndInterpolation()
+    </script>
+  </body>
+</html>

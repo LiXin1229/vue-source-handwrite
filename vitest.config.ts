@@ -8,7 +8,9 @@ export default defineConfig({
       '@myvue/reactivity': resolve(__dirname, './packages/myvue/reactivity/src'),
       '@myvue/runtime-dom': resolve(__dirname, './packages/myvue/runtime-dom/src'),
       '@myvue/runtime-core': resolve(__dirname, './packages/myvue/runtime-core/src'),
+      '@myvue/compiler-core': resolve(__dirname, './packages/myvue/compiler-core/src'),
       '@myvue/*': resolve(__dirname, './packages/myvue/*/src'),
+
       '@bedding/reactivity-demo-ii': resolve(
         __dirname,
         './packages/bedding/src/reactivity-demo-ii/src'
