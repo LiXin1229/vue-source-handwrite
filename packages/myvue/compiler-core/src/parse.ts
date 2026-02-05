@@ -1,5 +1,6 @@
 import { isString } from '@myvue/shared'
 import {
+  AttributeNode,
   ConstantTypes,
   ElementNode,
   ElementTypes,
@@ -66,7 +67,7 @@ function parseInterpolation(context: Context) {
   const start = getCursor(context) // start: '{{  message  }}' 左侧开头位置
   const closeIndex = context.source.indexOf('}}', 2) // closeIndex: '{{  message  }}' 左边闭合大括号的下标
   const preTrimLength = closeIndex - 2 // '  message  ' 的长度: 11
-  updateContext(context, '{{') // context.source: '  message  }}'
+  advanceContext(context, '{{') // context.source: '  message  }}'
 
   const preTrimContent = context.source.slice(0, preTrimLength) // preTrimContent: '  message  '
   const content = preTrimContent.trim() // content: 'message'
@@ -74,10 +75,10 @@ function parseInterpolation(context: Context) {
   const startOffest = preTrimContent.indexOf(content)
   if (startOffest > 0) {
     // 有空格，跳过空格
-    updateContext(context, startOffest)
+    advanceContext(context, startOffest)
   }
   const innerStart = getCursor(context)
-  updateContext(context, content.length)
+  advanceContext(context, content.length)
 
   const contentNode: ExpressionNode = {
     type: NodeTypes.SIMPLE_EXPRESSION,
@@ -87,20 +88,21 @@ function parseInterpolation(context: Context) {
     loc: getSelection(context, innerStart),
   }
 
-  updateContext(context, preTrimLength - content.length - startOffest)
-  updateContext(context, '}}')
+  advanceContext(context, preTrimLength - content.length - startOffest)
+  advanceContext(context, '}}')
 
   const node: InterpolationNode = {
     type: NodeTypes.INTERPOLATION,
     content: contentNode,
     loc: getSelection(context, start),
   }
+  advanceSpaces(context)
   return node
 }
 
 function parseElement(context: Context) {
-  const ele = parseTag(context)
-  console.log(ele)
+  const element = parseTag(context)
+  // console.log(element)
 
   // if (context.source.startsWith('</')) {
   //   parseTag(context)
@@ -108,7 +110,7 @@ function parseElement(context: Context) {
   // if (ele) {
   //   ele.loc = getSelection(context, ele.loc.start) // 更新最终位置
   // }
-  return ele
+  return element
 }
 
 function parseTag(context: Context) {
@@ -117,15 +119,17 @@ function parseTag(context: Context) {
   if (match) {
     // console.log(match) // ['<div', 'div']
     const tag = match[1]
-    updateContext(context, match[0].length)
+    advanceContext(context, match[0].length)
     advanceSpaces(context)
+
+    const props = parseAttributes(context)
 
     const isSelfClosing = context.source.startsWith('/>')
     if (isSelfClosing) {
-      updateContext(context, '/>')
+      advanceContext(context, '/>')
       return createSelfClosingElement(context, tag, start)
     } else {
-      updateContext(context, '>')
+      advanceContext(context, '>')
     }
 
     const endTagRange = getEndTagRange(context, tag)
@@ -133,15 +137,16 @@ function parseTag(context: Context) {
     const tailSource = context.source.slice(endTagRange?.end)
 
     context.source = childrenSource
+    advanceSpaces(context)
     const children = parseChildren(context)
-    updateContext(context, endTagRange?.length)
+    advanceContext(context, endTagRange?.length)
     context.source = tailSource // 还需要处理兄弟节点
 
     const node: ElementNode = {
       type: NodeTypes.ELEMENT,
       tagType: ElementTypes.ELEMENT,
       tag: tag,
-      props: [],
+      props: props,
       children: children,
       loc: getSelection(context, start),
       codegenNode: undefined,
@@ -150,7 +155,7 @@ function parseTag(context: Context) {
     return node
   } else {
     console.error('Invalid tag syntax')
-    updateContext(context, '<')
+    advanceContext(context, '<')
     return null
   }
 }
@@ -197,6 +202,88 @@ function createSelfClosingElement(context: Context, tag: string, start: Position
   return node
 }
 
+function parseAttributes(context: Context) {
+  const props: AttributeNode[] = []
+  if (context.source.startsWith('/')) {
+    return props
+  }
+  while (context.source.length > 0 && !context.source.startsWith('>')) {
+    const attr = parseAttribute(context) // source: 'class = "c"></div>'
+    if (attr) props.push(attr)
+    advanceSpaces(context)
+  }
+  return props
+}
+
+function parseAttribute(context: Context) {
+  const start = getCursor(context) // source: 'class = "c"></div>'
+  const match = /^[^\t\r\n\f />][^\t\r\n\f />=]*/.exec(context.source)
+  if (match) {
+    const name = match[0]
+    advanceContext(context, name.length)
+
+    // source:  = "c"></div>
+    let value
+    if (/^[\t\r\n\f ]*=/.test(context.source)) {
+      // 删除空格 等号
+      advanceSpaces(context) // 删空格
+      advanceContext(context, 1) // 删等号
+      advanceSpaces(context) // 删空格
+      value = parseAttributeValue(context) // "c"></div>
+    }
+
+    const node: AttributeNode = {
+      type: NodeTypes.ATTRIBUTE,
+      name: name,
+      value: value,
+      loc: getSelection(context, start),
+    }
+    advanceSpaces(context)
+    return node
+  } else {
+    return null
+  }
+}
+
+function parseAttributeValue(context: Context) {
+  const start = getCursor(context)
+  let content: string = ''
+
+  const quote = context.source[0]
+  const isQuoteed = quote === '"' || quote === "'"
+  if (isQuoteed) {
+    advanceContext(context, 1) // source: 'c"></div>'
+    const endQuoteIndex = context.source.indexOf(quote)
+    if (endQuoteIndex === -1) {
+      console.error(`Missing closing quote for attribute value`)
+      content = context.source
+      advanceContext(context, context.source.length)
+    } else {
+      content = context.source.slice(0, endQuoteIndex)
+      advanceContext(context, endQuoteIndex + 1) // 跳过内容 + 结尾引号
+    }
+  } else {
+    // 无引号：读取直到遇到空格、>, =, /, 或字符串结束
+    let i = 0
+    while (i < context.source.length) {
+      const char = context.source[i]
+      if (/[\s/>=]/.test(char)) {
+        break
+      }
+      content += char
+      i++
+    }
+    advanceContext(context, content.length)
+  }
+
+  const value: TextNode = {
+    type: NodeTypes.TEXT,
+    content: content,
+    loc: getSelection(context, start),
+  }
+  return value
+}
+
 function parseText(context: Context) {
   const tokens = ['<', '{{']
   let endIndex = context.source.length
@@ -210,7 +297,7 @@ function parseText(context: Context) {
 
   const content = context.source.slice(0, endIndex)
   const start = getCursor(context)
-  updateContext(context, endIndex)
+  advanceContext(context, endIndex)
 
   const node: TextNode = {
     type: NodeTypes.TEXT,
@@ -220,7 +307,7 @@ function parseText(context: Context) {
   return node
 }
 
-function updateContext(context: Context, lengthOrString: number | string) {
+function advanceContext(context: Context, lengthOrString: number | string) {
   const endIndex = isString(lengthOrString) ? lengthOrString.length : lengthOrString
   let linesCount = 0
   let linePos = -1 // 起始行开始位置
@@ -241,7 +328,7 @@ function updateContext(context: Context, lengthOrString: number | string) {
 function advanceSpaces(context: Context) {
   const match = /^[ \t\r\n]+/.exec(context.source)
   if (match) {
-    updateContext(context, match[0].length)
+    advanceContext(context, match[0].length)
   }
 }
 

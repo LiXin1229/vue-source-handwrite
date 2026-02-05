@@ -341,5 +341,174 @@ describe('compiler: parse', () => {
         },
       })
     })
+
+    test('<div>{{ name }}</div>', () => {
+      const ast = baseParse('<div> {{ name }} </div>')
+      const element = ast.children[0] as ElementNode
+
+      expect(element).toStrictEqual({
+        type: NodeTypes.ELEMENT,
+        ns: Namespaces.HTML,
+        tag: 'div',
+        tagType: ElementTypes.ELEMENT,
+        codegenNode: undefined,
+        props: [],
+        children: [
+          {
+            type: NodeTypes.INTERPOLATION,
+            content: {
+              type: NodeTypes.SIMPLE_EXPRESSION,
+              content: 'name',
+              isStatic: false,
+              constType: ConstantTypes.NOT_CONSTANT,
+              loc: {
+                start: { offset: 9, line: 1, column: 10 },
+                end: { offset: 13, line: 1, column: 14 },
+                source: 'name',
+              },
+            },
+            loc: {
+              start: { offset: 6, line: 1, column: 7 },
+              end: { offset: 16, line: 1, column: 17 },
+              source: '{{ name }}',
+            },
+          },
+        ],
+        loc: {
+          start: { offset: 0, line: 1, column: 1 },
+          end: { offset: 23, line: 1, column: 24 },
+          source: '<div> {{ name }} </div>',
+        },
+      })
+    })
+  })
+
+  describe('Attribute', () => {
+    test('<div class="c"></div>', () => {
+      const ast = baseParse('<div class="c"></div>')
+      const element = ast.children[0] as ElementNode
+
+      expect(element).toStrictEqual({
+        type: NodeTypes.ELEMENT,
+        ns: Namespaces.HTML,
+        tag: 'div',
+        tagType: ElementTypes.ELEMENT,
+        codegenNode: undefined,
+        props: [
+          {
+            type: NodeTypes.ATTRIBUTE,
+            name: 'class',
+            value: {
+              type: NodeTypes.TEXT,
+              content: 'c',
+              loc: {
+                start: { offset: 11, line: 1, column: 12 },
+                end: { offset: 14, line: 1, column: 15 },
+                source: '"c"',
+              },
+            },
+            loc: {
+              start: { offset: 5, line: 1, column: 6 },
+              end: { offset: 14, line: 1, column: 15 },
+              source: 'class="c"',
+            },
+          },
+        ],
+        children: [],
+        loc: {
+          start: { offset: 0, line: 1, column: 1 },
+          end: { offset: 21, line: 1, column: 22 },
+          source: '<div class="c"></div>',
+        },
+      })
+    })
+
+    test('<div class="c" id=a></div>', () => {
+      const ast = baseParse('<div class="c" id=a></div>')
+      const element = ast.children[0] as ElementNode
+
+      expect(element).toStrictEqual({
+        type: NodeTypes.ELEMENT,
+        ns: Namespaces.HTML,
+        tag: 'div',
+        tagType: ElementTypes.ELEMENT,
+        codegenNode: undefined,
+        props: [
+          {
+            type: NodeTypes.ATTRIBUTE,
+            name: 'class',
+            value: {
+              type: NodeTypes.TEXT,
+              content: 'c',
+              loc: {
+                start: { offset: 11, line: 1, column: 12 },
+                end: { offset: 14, line: 1, column: 15 },
+                source: '"c"',
+              },
+            },
+            loc: {
+              start: { offset: 5, line: 1, column: 6 },
+              end: { offset: 14, line: 1, column: 15 },
+              source: 'class="c"',
+            },
+          },
+          {
+            type: NodeTypes.ATTRIBUTE,
+            name: 'id',
+            value: {
+              type: NodeTypes.TEXT,
+              content: 'a',
+              loc: {
+                start: { offset: 18, line: 1, column: 19 },
+                end: { offset: 19, line: 1, column: 20 },
+                source: 'a',
+              },
+            },
+            loc: {
+              start: { offset: 15, line: 1, column: 16 },
+              end: { offset: 19, line: 1, column: 20 },
+              source: 'id=a',
+            },
+          },
+        ],
+        children: [],
+        loc: {
+          start: { offset: 0, line: 1, column: 1 },
+          end: { offset: 26, line: 1, column: 27 },
+          source: '<div class="c" id=a></div>',
+        },
+      })
+    })
+
+    test('<div able></div>', () => {
+      const ast = baseParse('<div able></div>')
+      const element = ast.children[0] as ElementNode
+
+      expect(element).toStrictEqual({
+        type: NodeTypes.ELEMENT,
+        ns: Namespaces.HTML,
+        tag: 'div',
+        tagType: ElementTypes.ELEMENT,
+        codegenNode: undefined,
+        props: [
+          {
+            type: NodeTypes.ATTRIBUTE,
+            name: 'able',
+            value: undefined,
+            loc: {
+              start: { offset: 5, line: 1, column: 6 },
+              end: { offset: 9, line: 1, column: 10 },
+              source: 'able',
+            },
+          },
+        ],
+        children: [],
+        loc: {
+          start: { offset: 0, line: 1, column: 1 },
+          end: { offset: 16, line: 1, column: 17 },
+          source: '<div able></div>',
+        },
+      })
+    })
   })
 })

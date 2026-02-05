@@ -58,8 +58,11 @@
         console.log(element)
       }
 
-      // console.log('<div></div>'.slice(0, -6))
-      // console.log('</div>te'.lastIndexOf('>'))
+      function testAttribute() {
+        const ast = baseParse('<div class="c" id=a></div>')
+        const element = ast.children[0]
+        console.log(element)
+      }
 
       // testText()
       // testTextAndElement()
@@ -69,7 +72,8 @@
       // testEmptyElement()
       // testNestElement()
       // testSelfClosing()
-      testElementAndInterpolation()
+      // testElementAndInterpolation()
+      testAttribute()
     </script>
   </body>
 </html>

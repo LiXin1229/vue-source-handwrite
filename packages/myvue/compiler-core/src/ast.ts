@@ -86,7 +86,7 @@ export interface TextNode extends Node {
 export interface AttributeNode extends Node {
   type: NodeTypes.ATTRIBUTE
   name: string
-  nameLoc: SourceLocation
+  // nameLoc: SourceLocation
   value: TextNode | undefined
 }
 

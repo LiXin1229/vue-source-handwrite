@@ -1394,15 +1394,15 @@ function parseInterpolation(context) {
   const start = getCursor(context);
   const closeIndex = context.source.indexOf("}}", 2);
   const preTrimLength = closeIndex - 2;
-  updateContext(context, "{{");
+  advanceContext(context, "{{");
   const preTrimContent = context.source.slice(0, preTrimLength);
   const content = preTrimContent.trim();
   const startOffest = preTrimContent.indexOf(content);
   if (startOffest > 0) {
-    updateContext(context, startOffest);
+    advanceContext(context, startOffest);
   }
   const innerStart = getCursor(context);
-  updateContext(context, content.length);
+  advanceContext(context, content.length);
   const contentNode = {
     type: 4 /* SIMPLE_EXPRESSION */,
     isStatic: false,
@@ -1410,46 +1410,48 @@ function parseInterpolation(context) {
     content,
     loc: getSelection(context, innerStart)
   };
-  updateContext(context, preTrimLength - content.length - startOffest);
-  updateContext(context, "}}");
+  advanceContext(context, preTrimLength - content.length - startOffest);
+  advanceContext(context, "}}");
   const node = {
     type: 5 /* INTERPOLATION */,
     content: contentNode,
     loc: getSelection(context, start)
   };
+  advanceSpaces(context);
   return node;
 }
 function parseElement(context) {
-  const ele = parseTag(context);
-  console.log(ele);
-  return ele;
+  const element = parseTag(context);
+  return element;
 }
 function parseTag(context) {
   const start = getCursor(context);
   const match = /^<\/?([a-z][^ \t\r\n/>]*)/.exec(context.source);
   if (match) {
     const tag = match[1];
-    updateContext(context, match[0].length);
+    advanceContext(context, match[0].length);
     advanceSpaces(context);
+    const props = parseAttributes(context);
     const isSelfClosing = context.source.startsWith("/>");
     if (isSelfClosing) {
-      updateContext(context, "/>");
+      advanceContext(context, "/>");
       return createSelfClosingElement(context, tag, start);
     } else {
-      updateContext(context, ">");
+      advanceContext(context, ">");
     }
     const endTagRange = getEndTagRange(context, tag);
     const childrenSource = context.source.slice(0, endTagRange?.start);
     const tailSource = context.source.slice(endTagRange?.end);
     context.source = childrenSource;
+    advanceSpaces(context);
     const children = parseChildren(context);
-    updateContext(context, endTagRange?.length);
+    advanceContext(context, endTagRange?.length);
     context.source = tailSource;
     const node = {
       type: 1 /* ELEMENT */,
       tagType: 0 /* ELEMENT */,
       tag,
-      props: [],
+      props,
       children,
       loc: getSelection(context, start),
       codegenNode: void 0,
@@ -1458,7 +1460,7 @@ function parseTag(context) {
     return node;
   } else {
     console.error("Invalid tag syntax");
-    updateContext(context, "<");
+    advanceContext(context, "<");
     return null;
   }
 }
@@ -1502,6 +1504,78 @@ function createSelfClosingElement(context, tag, start) {
   };
   return node;
 }
+function parseAttributes(context) {
+  const props = [];
+  if (context.source.startsWith("/")) {
+    return props;
+  }
+  while (context.source.length > 0 && !context.source.startsWith(">")) {
+    const attr = parseAttribute(context);
+    if (attr) props.push(attr);
+    advanceSpaces(context);
+  }
+  return props;
+}
+function parseAttribute(context) {
+  const start = getCursor(context);
+  const match = /^[^\t\r\n\f />][^\t\r\n\f />=]*/.exec(context.source);
+  if (match) {
+    const name = match[0];
+    advanceContext(context, name.length);
+    let value;
+    if (/^[\t\r\n\f ]*=/.test(context.source)) {
+      advanceSpaces(context);
+      advanceContext(context, 1);
+      advanceSpaces(context);
+      value = parseAttributeValue(context);
+    }
+    const node = {
+      type: 6 /* ATTRIBUTE */,
+      name,
+      value,
+      loc: getSelection(context, start)
+    };
+    advanceSpaces(context);
+    return node;
+  } else {
+    return null;
+  }
+}
+function parseAttributeValue(context) {
+  const start = getCursor(context);
+  let content = "";
+  const quote = context.source[0];
+  const isQuoteed = quote === '"' || quote === "'";
+  if (isQuoteed) {
+    advanceContext(context, 1);
+    const endQuoteIndex = context.source.indexOf(quote);
+    if (endQuoteIndex === -1) {
+      console.error(`Missing closing quote for attribute value`);
+      content = context.source;
+      advanceContext(context, context.source.length);
+    } else {
+      content = context.source.slice(0, endQuoteIndex);
+      advanceContext(context, endQuoteIndex + 1);
+    }
+  } else {
+    let i = 0;
+    while (i < context.source.length) {
+      const char = context.source[i];
+      if (/[\s/>=]/.test(char)) {
+        break;
+      }
+      content += char;
+      i++;
+    }
+    advanceContext(context, content.length);
+  }
+  const value = {
+    type: 2 /* TEXT */,
+    content,
+    loc: getSelection(context, start)
+  };
+  return value;
+}
 function parseText(context) {
   const tokens = ["<", "{{"];
   let endIndex = context.source.length;
@@ -1513,7 +1587,7 @@ function parseText(context) {
   }
   const content = context.source.slice(0, endIndex);
   const start = getCursor(context);
-  updateContext(context, endIndex);
+  advanceContext(context, endIndex);
   const node = {
     type: 2 /* TEXT */,
     content,
@@ -1521,7 +1595,7 @@ function parseText(context) {
   };
   return node;
 }
-function updateContext(context, lengthOrString) {
+function advanceContext(context, lengthOrString) {
   const endIndex = isString(lengthOrString) ? lengthOrString.length : lengthOrString;
   let linesCount = 0;
   let linePos = -1;
@@ -1539,7 +1613,7 @@ function updateContext(context, lengthOrString) {
 function advanceSpaces(context) {
   const match = /^[ \t\r\n]+/.exec(context.source);
   if (match) {
-    updateContext(context, match[0].length);
+    advanceContext(context, match[0].length);
   }
 }
 function getCursor(context) {
