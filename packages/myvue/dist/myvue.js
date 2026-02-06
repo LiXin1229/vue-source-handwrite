@@ -1374,9 +1374,16 @@ function createRoot(children, source = "") {
     children
   };
 }
+function isEnd(context) {
+  const source = context.source;
+  if (context.source.startsWith("</")) {
+    return true;
+  }
+  return source === "";
+}
 function parseChildren(context) {
   const children = [];
-  while (context.source !== "") {
+  while (!isEnd(context)) {
     let node;
     const s = context.source;
     if (s.startsWith("{{")) {
@@ -1422,6 +1429,18 @@ function parseInterpolation(context) {
 }
 function parseElement(context) {
   const element = parseTag(context);
+  const children = element?.isSelfClosing === true ? [] : parseChildren(context);
+  const startTag = element?.tag;
+  if (context.source.startsWith("</")) {
+    const endTag = parseTag(context)?.tag;
+    if (startTag !== endTag) {
+      console.error(`Missing end tag for <${startTag}>`);
+    }
+  }
+  if (element) {
+    element.children = children;
+    element.loc = getSelection(context, element.loc.start);
+  }
   return element;
 }
 function parseTag(context) {
@@ -1439,20 +1458,13 @@ function parseTag(context) {
     } else {
       advanceContext(context, ">");
     }
-    const endTagRange = getEndTagRange(context, tag);
-    const childrenSource = context.source.slice(0, endTagRange?.start);
-    const tailSource = context.source.slice(endTagRange?.end);
-    context.source = childrenSource;
     advanceSpaces(context);
-    const children = parseChildren(context);
-    advanceContext(context, endTagRange?.length);
-    context.source = tailSource;
     const node = {
       type: 1 /* ELEMENT */,
       tagType: 0 /* ELEMENT */,
       tag,
       props,
-      children,
+      children: [],
       loc: getSelection(context, start),
       codegenNode: void 0,
       ns: 0 /* HTML */
@@ -1463,32 +1475,6 @@ function parseTag(context) {
     advanceContext(context, "<");
     return null;
   }
-}
-function getEndTagRange(context, tag) {
-  const s = context.source;
-  for (let i = s.length - 2; i >= 0; i--) {
-    if (s[i] === "<" && s[i + 1] === "/") {
-      if (tag === s.slice(i + 2, i + 2 + tag.length)) {
-        const end = s.lastIndexOf(">");
-        if (end !== -1) {
-          return {
-            start: i,
-            end: end + 1,
-            length: end + 1 - i
-          };
-        } else {
-          console.error("Format error");
-        }
-      } else {
-        console.error(`Missing end tag for <${tag}>`);
-      }
-    }
-  }
-  return {
-    start: s.length,
-    end: s.length,
-    length: 0
-  };
 }
 function createSelfClosingElement(context, tag, start) {
   const node = {

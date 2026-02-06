@@ -381,6 +381,75 @@ describe('compiler: parse', () => {
         },
       })
     })
+
+    test('<div><p>p1</p><p>p2</p></div>', () => {
+      const ast = baseParse('<div><p>p1</p><p>p2</p></div>')
+      const element = ast.children[0] as ElementNode
+
+      expect(element).toStrictEqual({
+        type: NodeTypes.ELEMENT,
+        ns: Namespaces.HTML,
+        tag: 'div',
+        tagType: ElementTypes.ELEMENT,
+        codegenNode: undefined,
+        props: [],
+        children: [
+          {
+            type: NodeTypes.ELEMENT,
+            ns: Namespaces.HTML,
+            tag: 'p',
+            tagType: ElementTypes.ELEMENT,
+            codegenNode: undefined,
+            props: [],
+            children: [
+              {
+                type: NodeTypes.TEXT,
+                content: 'p1',
+                loc: {
+                  start: { offset: 8, line: 1, column: 9 },
+                  end: { offset: 10, line: 1, column: 11 },
+                  source: 'p1',
+                },
+              },
+            ],
+            loc: {
+              start: { offset: 5, line: 1, column: 6 },
+              end: { offset: 14, line: 1, column: 15 },
+              source: '<p>p1</p>',
+            },
+          },
+          {
+            type: NodeTypes.ELEMENT,
+            ns: Namespaces.HTML,
+            tag: 'p',
+            tagType: ElementTypes.ELEMENT,
+            codegenNode: undefined,
+            props: [],
+            children: [
+              {
+                type: NodeTypes.TEXT,
+                content: 'p2',
+                loc: {
+                  start: { offset: 17, line: 1, column: 18 },
+                  end: { offset: 19, line: 1, column: 20 },
+                  source: 'p2',
+                },
+              },
+            ],
+            loc: {
+              start: { offset: 14, line: 1, column: 15 },
+              end: { offset: 23, line: 1, column: 24 },
+              source: '<p>p2</p>',
+            },
+          },
+        ],
+        loc: {
+          start: { offset: 0, line: 1, column: 1 },
+          end: { offset: 29, line: 1, column: 30 },
+          source: '<div><p>p1</p><p>p2</p></div>',
+        },
+      })
+    })
   })
 
   describe('Attribute', () => {

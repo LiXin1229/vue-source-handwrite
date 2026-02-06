@@ -10,7 +10,6 @@ import {
   NodeTypes,
   Position,
   RootNode,
-  SourceLocation,
   TemplateChildNode,
   TextNode,
 } from './ast'
@@ -41,9 +40,18 @@ function createRoot(children: TemplateChildNode[], source = '') {
   }
 }
 
+function isEnd(context: Context) {
+  const source = context.source
+  if (context.source.startsWith('</')) {
+    // 如果遇到结束标签说明没有子节点
+    return true
+  }
+  return source === ''
+}
+
 function parseChildren(context: Context) {
   const children: TemplateChildNode[] = []
-  while (context.source !== '') {
+  while (!isEnd(context)) {
     let node!: TemplateChildNode
     const s = context.source
 
@@ -102,14 +110,22 @@ function parseInterpolation(context: Context) {
 
 function parseElement(context: Context) {
   const element = parseTag(context)
-  // console.log(element)
+  const children = element?.isSelfClosing === true ? [] : parseChildren(context) // 只剩下 '</p></div>' 时 parseChildren 返回 []
 
-  // if (context.source.startsWith('</')) {
-  //   parseTag(context)
-  // }
-  // if (ele) {
-  //   ele.loc = getSelection(context, ele.loc.start) // 更新最终位置
-  // }
+  const startTag = element?.tag
+  if (context.source.startsWith('</')) {
+    // 处理结束标签 '</p></div>'
+    const endTag = parseTag(context)?.tag
+    if (startTag !== endTag) {
+      console.error(`Missing end tag for <${startTag}>`)
+    }
+  }
+
+  if (element) {
+    element.children = children
+    element.loc = getSelection(context, element.loc.start) // 更新标签结束位置
+  }
+
   return element
 }
 
@@ -131,23 +147,14 @@ function parseTag(context: Context) {
     } else {
       advanceContext(context, '>')
     }
-
-    const endTagRange = getEndTagRange(context, tag)
-    const childrenSource = context.source.slice(0, endTagRange?.start)
-    const tailSource = context.source.slice(endTagRange?.end)
-
-    context.source = childrenSource
     advanceSpaces(context)
-    const children = parseChildren(context)
-    advanceContext(context, endTagRange?.length)
-    context.source = tailSource // 还需要处理兄弟节点
 
     const node: ElementNode = {
       type: NodeTypes.ELEMENT,
       tagType: ElementTypes.ELEMENT,
       tag: tag,
       props: props,
-      children: children,
+      children: [],
       loc: getSelection(context, start),
       codegenNode: undefined,
       ns: Namespaces.HTML,
@@ -157,33 +164,6 @@ function parseTag(context: Context) {
     console.error('Invalid tag syntax')
     advanceContext(context, '<')
     return null
-  }
-}
-
-function getEndTagRange(context: Context, tag: string) {
-  const s = context.source
-  for (let i = s.length - 2; i >= 0; i--) {
-    if (s[i] === '<' && s[i + 1] === '/') {
-      if (tag === s.slice(i + 2, i + 2 + tag.length)) {
-        const end = s.lastIndexOf('>')
-        if (end !== -1) {
-          return {
-            start: i,
-            end: end + 1,
-            length: end + 1 - i,
-          }
-        } else {
-          console.error('Format error')
-        }
-      } else {
-        console.error(`Missing end tag for <${tag}>`)
-      }
-    }
-  }
-  return {
-    start: s.length,
-    end: s.length,
-    length: 0,
   }
 }
 

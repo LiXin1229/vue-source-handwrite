@@ -64,16 +64,23 @@
         console.log(element)
       }
 
+      function testMutipleBrotherNodes() {
+        const ast = baseParse('<div><p>p1</p><p>p2</p></div>')
+        const element = ast.children[0]
+        console.log(element)
+      }
+
       // testText()
       // testTextAndElement()
       // testInterpolation()
-      // testTwoLine()
+      testTwoLine()
       // testElement()
       // testEmptyElement()
       // testNestElement()
       // testSelfClosing()
       // testElementAndInterpolation()
-      testAttribute()
+      // testAttribute()
+      // testMutipleBrotherNodes()
     </script>
   </body>
 </html>
