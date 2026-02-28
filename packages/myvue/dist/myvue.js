@@ -667,7 +667,7 @@ function isVNode(value) {
 function isSameVNodeType(n1, n2) {
   return n1.type === n2.type && n1.key === n2.key;
 }
-function createVNode(type, props = null, children = null) {
+function createVNode(type, props = null, children = null, patchFlag = 0) {
   const vnode = {
     __v_isVNode: true,
     type,
@@ -677,7 +677,8 @@ function createVNode(type, props = null, children = null) {
     key: props?.key,
     el: null,
     component: null,
-    ref: props?.ref ?? null
+    ref: props?.ref ?? null,
+    patchFlag
   };
   if (isString(type)) vnode.shapeFlag |= 1 /* ELEMENT */;
   else if (isObject(type)) vnode.shapeFlag |= 4 /* STATEFUL_COMPONENT */;
@@ -699,6 +700,9 @@ function createVNode(type, props = null, children = null) {
       vnode.shapeFlag |= 8 /* TEXT_CHILDREN */;
       vnode.children = String(children);
     }
+  }
+  if (currentBlock && patchFlag > 0) {
+    currentBlock.push(vnode);
   }
   return vnode;
 }
@@ -737,6 +741,14 @@ function openBlock(disableTracking = false) {
 function closeBlock() {
   blockStack.pop();
   currentBlock = blockStack[blockStack.length - 1] || null;
+}
+function createElementBlock(type, props, children, patchFlag) {
+  return setupBlock(createVNode(type, props, children, patchFlag));
+}
+function setupBlock(vnode) {
+  vnode.dynamicChildren = currentBlock;
+  closeBlock();
+  return vnode;
 }
 
 // packages/myvue/runtime-core/src/componentProps.ts
@@ -1038,8 +1050,36 @@ function createRenderer(options) {
     const el = n2.el = n1.el;
     const oldProps = n1.props ?? EMPTY_OBJ;
     const newProps = n2.props ?? EMPTY_OBJ;
-    patchProps(el, oldProps, newProps);
-    patchChildren(n1, n2, el, null);
+    const { patchFlag, dynamicChildren } = n2;
+    if (dynamicChildren) {
+      patchBlockChildren(n1.dynamicChildren, dynamicChildren, el);
+    } else {
+      patchChildren(n1, n2, el, null);
+    }
+    if (patchFlag) {
+      if (patchFlag & 2 /* CLASS */) {
+        if (oldProps.class !== newProps.class) {
+          hostPatchProp(el, "class", null, newProps.class);
+        }
+      }
+      if (patchFlag & 4 /* STYLE */) {
+        hostPatchProp(el, "style", oldProps.style, newProps.style);
+      }
+      if (patchFlag & 1 /* TEXT */) {
+        if (n1.children !== n2.children) {
+          hostSetElementText(el, n2.children);
+        }
+      }
+    } else {
+      patchProps(el, oldProps, newProps);
+    }
+  };
+  const patchBlockChildren = (oldChildren, newChildren, fallbackContainer) => {
+    for (let i = 0; i < newChildren.length; i++) {
+      const oldVNode = oldChildren[i];
+      const newVNode = newChildren[i];
+      patch(oldVNode, newVNode, fallbackContainer, null);
+    }
   };
   const patchProps = (el, oldProps, newProps) => {
     for (const key in newProps) {
@@ -1924,6 +1964,7 @@ export {
   createComponentInstance,
   createCompoundExpression,
   createDep,
+  createElementBlock,
   createObjectExpression,
   createObjectProperty,
   createRenderer,
@@ -1972,6 +2013,7 @@ export {
   serialize,
   serializeInner,
   setCurrentInstance,
+  setupBlock,
   setupComponent,
   targetMap,
   toRaw,

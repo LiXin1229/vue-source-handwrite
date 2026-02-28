@@ -1,4 +1,4 @@
-import { EMPTY_OBJ, invokeArrayFns, ShapeFlags } from '@myvue/shared'
+import { EMPTY_OBJ, invokeArrayFns, PatchFlags, ShapeFlags } from '@myvue/shared'
 import { isSameVNodeType, VNode, VNodeArrayChildren, Text, Fragment, createVNode } from './vnode'
 import {
   ComponentInternalInstance,
@@ -137,13 +137,50 @@ export function createRenderer(
 
   // render(h('p', { style: { color: 'red' } }, 'hello'), root) -> render(h('p', { a: 1 }, 'hello'), root)
   const patchElement = (n1: VNode, n2: VNode, container: RendererElement) => {
-    const el = (n2.el = n1.el)
+    const el = (n2.el = n1.el!)
     const oldProps = n1.props ?? EMPTY_OBJ
     const newProps = n2.props ?? EMPTY_OBJ
-    // 更新属性: { style: { color: 'red' } -> { a: 1 }
-    patchProps(el!, oldProps, newProps)
-    // 更新 children
-    patchChildren(n1, n2, el!, null)
+
+    const { patchFlag, dynamicChildren } = n2
+
+    if (dynamicChildren) {
+      // 比较动态节点
+      patchBlockChildren(n1.dynamicChildren!, dynamicChildren, el)
+    } else {
+      // 更新 children
+      patchChildren(n1, n2, el, null)
+    }
+
+    if (patchFlag) {
+      if (patchFlag & PatchFlags.CLASS) {
+        if (oldProps.class !== newProps.class) {
+          hostPatchProp(el, 'class', null, newProps.class)
+        }
+      }
+      if (patchFlag & PatchFlags.STYLE) {
+        hostPatchProp(el, 'style', oldProps.style, newProps.style)
+      }
+      if (patchFlag & PatchFlags.TEXT) {
+        if (n1.children !== n2.children) {
+          hostSetElementText(el, n2.children as string)
+        }
+      }
+    } else {
+      // 更新属性: { style: { color: 'red' } -> { a: 1 }
+      patchProps(el, oldProps, newProps)
+    }
+  }
+
+  const patchBlockChildren = (
+    oldChildren: VNode[],
+    newChildren: VNode[],
+    fallbackContainer: RendererElement
+  ) => {
+    for (let i = 0; i < newChildren.length; i++) {
+      const oldVNode = oldChildren[i]
+      const newVNode = newChildren[i]
+      patch(oldVNode, newVNode, fallbackContainer, null)
+    }
   }
 
   const patchProps = (el: RendererElement, oldProps: Data, newProps: Data) => {

@@ -31,6 +31,8 @@ export interface VNode<
   el: HostNode | null
   component: ComponentInternalInstance | null
   ref: VNodeRef | null
+  dynamicChildren: VNode[] | null
+  patchFlag: number
 }
 
 export function isVNode(value: any): value is VNode {
@@ -44,7 +46,8 @@ export function isSameVNodeType(n1: VNode, n2: VNode) {
 export function createVNode(
   type: VNodeTypes,
   props: (Record<string, unknown> & VNodeProps) | null = null,
-  children: unknown = null
+  children: unknown = null,
+  patchFlag: number = 0
 ): VNode {
   const vnode = {
     __v_isVNode: true,
@@ -56,6 +59,7 @@ export function createVNode(
     el: null,
     component: null,
     ref: props?.ref ?? null,
+    patchFlag,
   } as VNode
 
   if (isString(type)) vnode.shapeFlag |= ShapeFlags.ELEMENT
@@ -79,6 +83,10 @@ export function createVNode(
       vnode.shapeFlag |= ShapeFlags.TEXT_CHILDREN
       vnode.children = String(children)
     }
+  }
+
+  if (currentBlock && patchFlag > 0) {
+    currentBlock.push(vnode)
   }
 
   return vnode
@@ -113,4 +121,31 @@ export const normalizeSlot = (rawSlots: Slots) => {
     }
   }
   return normalized
+}
+
+export const blockStack: (VNode[] | null)[] = []
+export let currentBlock: VNode[] | null = null
+
+export function openBlock(disableTracking = false) {
+  blockStack.push((currentBlock = disableTracking ? null : []))
+}
+
+export function closeBlock() {
+  blockStack.pop()
+  currentBlock = blockStack[blockStack.length - 1] || null
+}
+
+export function createElementBlock(
+  type: string | typeof Fragment,
+  props?: Record<string, any> | null,
+  children?: any,
+  patchFlag?: number
+) {
+  return setupBlock(createVNode(type, props, children, patchFlag))
+}
+
+export function setupBlock(vnode: VNode) {
+  vnode.dynamicChildren = currentBlock
+  closeBlock()
+  return vnode
 }
