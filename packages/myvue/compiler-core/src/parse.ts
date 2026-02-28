@@ -22,6 +22,15 @@ type Context = {
   originalSource: string
 }
 
+export function baseParse(template: string) {
+  const context = createParserContext(template)
+  const start = getCursor(context)
+  const children = parseChildren(context)
+  const root = createRoot(children, context.originalSource)
+  root.loc = getSelection(context, start)
+  return root
+}
+
 function createParserContext(content: string): Context {
   return {
     line: 1, // 当前行号（从1开始）
@@ -32,11 +41,12 @@ function createParserContext(content: string): Context {
   }
 }
 
-function createRoot(children: TemplateChildNode[], source = '') {
+function createRoot(children: TemplateChildNode[], source = ''): RootNode {
   return {
     type: NodeTypes.ROOT,
     source: source,
     children: children,
+    loc: undefined!,
   }
 }
 
@@ -326,11 +336,4 @@ function getSelection(context: Context, start: Position) {
     end: end,
     source: context.originalSource.slice(start.offset, end.offset),
   }
-}
-
-export function baseParse(template: string) {
-  const context = createParserContext(template)
-  const children = parseChildren(context)
-  const root = createRoot(children)
-  return root
 }

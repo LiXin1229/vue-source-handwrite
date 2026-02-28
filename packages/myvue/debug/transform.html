@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Document</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module">
+      import { compile } from '../dist/myvue.js'
+
+      function test1() {
+        compile('名字：{{ name }}')
+      }
+
+      function test2() {
+        compile('名字：{{ name }} <div></div> Static Text {{ 1 + 1 }}')
+      }
+
+      // test1()
+      test2()
+    </script>
+  </body>
+</html>

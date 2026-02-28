@@ -1,3 +1,7 @@
+import { isString } from '@myvue/shared'
+import { CREATE_ELEMENT_VNODE } from './runtimeHelpers'
+import { TransformContext } from './transform'
+
 export type Namespace = number
 
 export enum Namespaces {
@@ -69,6 +73,7 @@ export type TemplateChildNode =
   | TextNode
   | InterpolationNode
   | CompoundExpressionNode
+  | TextCallNode
   | ElementNode
   | null
 
@@ -76,6 +81,8 @@ export interface RootNode extends Node {
   type: NodeTypes.ROOT
   source: string
   children: TemplateChildNode[]
+  helpers: Set<symbol>
+  codegenNode?: TemplateChildNode | JSChildNode
 }
 
 export interface TextNode extends Node {
@@ -99,7 +106,14 @@ export interface SimpleExpressionNode extends Node {
 
 export interface CompoundExpressionNode extends Node {
   type: NodeTypes.COMPOUND_EXPRESSION
-  content: string
+  children: (
+    | SimpleExpressionNode
+    | CompoundExpressionNode
+    | InterpolationNode
+    | TextNode
+    | string
+    | symbol
+  )[]
 }
 
 export type ExpressionNode = SimpleExpressionNode | CompoundExpressionNode
@@ -123,5 +137,137 @@ export type ElementNode = PlainElementNode
 
 export interface PlainElementNode extends BaseElementNode {
   tagType: ElementTypes.ELEMENT
-  codegenNode: undefined
+  codegenNode: VNodeCall | SimpleExpressionNode | undefined
+}
+
+export interface TextCallNode extends Node {
+  type: NodeTypes.TEXT_CALL
+  content: TextNode | InterpolationNode | CompoundExpressionNode
+  codegenNode: CallExpression | SimpleExpressionNode // when hoisted
+}
+
+export const locStub: SourceLocation = {
+  start: { line: 1, column: 1, offset: 0 },
+  end: { line: 1, column: 1, offset: 0 },
+  source: '',
+}
+
+export type JSChildNode = CallExpression | ExpressionNode
+
+export interface CallExpression extends Node {
+  type: NodeTypes.JS_CALL_EXPRESSION
+  callee: string | symbol
+  arguments: (string | symbol | JSChildNode | TemplateChildNode | TemplateChildNode[])[]
+}
+
+export function createCompoundExpression(
+  children: CompoundExpressionNode['children'],
+  loc: SourceLocation = locStub
+): CompoundExpressionNode {
+  return {
+    type: NodeTypes.COMPOUND_EXPRESSION,
+    loc,
+    children,
+  }
+}
+
+export function createCallExpression<T extends CallExpression['callee']>(
+  callee: T,
+  args: CallExpression['arguments'] = [],
+  loc: SourceLocation = locStub
+) {
+  return {
+    type: NodeTypes.JS_CALL_EXPRESSION,
+    loc,
+    callee,
+    arguments: args,
+  } as CallExpression
+}
+
+export type TemplateTextChildNode = TextNode | InterpolationNode | CompoundExpressionNode
+
+export type PropsExpression = CallExpression | ExpressionNode
+
+export interface VNodeCall extends Node {
+  type: NodeTypes.VNODE_CALL
+  tag: string | symbol | CallExpression
+  props: PropsExpression | undefined
+  children:
+    | TemplateChildNode[] // multiple children
+    | TemplateTextChildNode // single text child
+    | SimpleExpressionNode // hoisted
+    | undefined
+    | null
+  patchFlag: string | undefined
+}
+
+export function createVNodeCall(
+  context: TransformContext | null,
+  tag: VNodeCall['tag'],
+  props?: VNodeCall['props'],
+  children?: VNodeCall['children'],
+  patchFlag?: VNodeCall['patchFlag'],
+  loc = locStub
+): VNodeCall {
+  if (context) {
+    context.helper(CREATE_ELEMENT_VNODE)
+  }
+
+  return {
+    type: NodeTypes.VNODE_CALL,
+    tag,
+    props,
+    children,
+    patchFlag,
+    loc,
+  }
+}
+
+export interface Property extends Node {
+  type: NodeTypes.JS_PROPERTY
+  key: ExpressionNode
+  value: JSChildNode
+}
+
+export function createObjectProperty(
+  key: Property['key'] | string,
+  value: Property['value']
+): Property {
+  return {
+    type: NodeTypes.JS_PROPERTY,
+    loc: locStub,
+    key: isString(key) ? createSimpleExpression(key, true) : key,
+    value,
+  }
+}
+
+export function createSimpleExpression(
+  content: SimpleExpressionNode['content'],
+  isStatic: SimpleExpressionNode['isStatic'] = false,
+  loc: SourceLocation = locStub,
+  constType: ConstantTypes = ConstantTypes.NOT_CONSTANT
+): SimpleExpressionNode {
+  return {
+    type: NodeTypes.SIMPLE_EXPRESSION,
+    loc,
+    content,
+    isStatic,
+    constType: isStatic ? ConstantTypes.CAN_STRINGIFY : constType,
+  }
+}
+
+export interface ObjectExpression extends Node {
+  type: NodeTypes.JS_OBJECT_EXPRESSION
+  properties: Array<Property>
+}
+
+export function createObjectExpression(
+  properties: ObjectExpression['properties'],
+  loc: SourceLocation = locStub
+): ObjectExpression {
+  return {
+    type: NodeTypes.JS_OBJECT_EXPRESSION,
+    loc,
+    properties,
+  }
 }

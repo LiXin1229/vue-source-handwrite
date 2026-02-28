@@ -87,6 +87,41 @@ function triggerEvent(el, event, payload = []) {
   }
 }
 
+// packages/myvue/shared/src/patchFlags.ts
+var PatchFlags = /* @__PURE__ */ ((PatchFlags2) => {
+  PatchFlags2[PatchFlags2["TEXT"] = 1] = "TEXT";
+  PatchFlags2[PatchFlags2["CLASS"] = 2] = "CLASS";
+  PatchFlags2[PatchFlags2["STYLE"] = 4] = "STYLE";
+  PatchFlags2[PatchFlags2["PROPS"] = 8] = "PROPS";
+  PatchFlags2[PatchFlags2["FULL_PROPS"] = 16] = "FULL_PROPS";
+  PatchFlags2[PatchFlags2["NEED_HYDRATION"] = 32] = "NEED_HYDRATION";
+  PatchFlags2[PatchFlags2["STABLE_FRAGMENT"] = 64] = "STABLE_FRAGMENT";
+  PatchFlags2[PatchFlags2["KEYED_FRAGMENT"] = 128] = "KEYED_FRAGMENT";
+  PatchFlags2[PatchFlags2["UNKEYED_FRAGMENT"] = 256] = "UNKEYED_FRAGMENT";
+  PatchFlags2[PatchFlags2["NEED_PATCH"] = 512] = "NEED_PATCH";
+  PatchFlags2[PatchFlags2["DYNAMIC_SLOTS"] = 1024] = "DYNAMIC_SLOTS";
+  PatchFlags2[PatchFlags2["DEV_ROOT_FRAGMENT"] = 2048] = "DEV_ROOT_FRAGMENT";
+  PatchFlags2[PatchFlags2["HOISTED"] = -1] = "HOISTED";
+  PatchFlags2[PatchFlags2["BAIL"] = -2] = "BAIL";
+  return PatchFlags2;
+})(PatchFlags || {});
+var PatchFlagNames = {
+  [1 /* TEXT */]: `TEXT`,
+  [2 /* CLASS */]: `CLASS`,
+  [4 /* STYLE */]: `STYLE`,
+  [8 /* PROPS */]: `PROPS`,
+  [16 /* FULL_PROPS */]: `FULL_PROPS`,
+  [32 /* NEED_HYDRATION */]: `NEED_HYDRATION`,
+  [64 /* STABLE_FRAGMENT */]: `STABLE_FRAGMENT`,
+  [128 /* KEYED_FRAGMENT */]: `KEYED_FRAGMENT`,
+  [256 /* UNKEYED_FRAGMENT */]: `UNKEYED_FRAGMENT`,
+  [512 /* NEED_PATCH */]: `NEED_PATCH`,
+  [1024 /* DYNAMIC_SLOTS */]: `DYNAMIC_SLOTS`,
+  [2048 /* DEV_ROOT_FRAGMENT */]: `DEV_ROOT_FRAGMENT`,
+  [-1 /* HOISTED */]: `HOISTED`,
+  [-2 /* BAIL */]: `BAIL`
+};
+
 // packages/myvue/reactivity/src/effect.ts
 var activeEffect;
 var ReactiveEffect = class {
@@ -694,6 +729,15 @@ var normalizeSlot = (rawSlots) => {
   }
   return normalized;
 };
+var blockStack = [];
+var currentBlock = null;
+function openBlock(disableTracking = false) {
+  blockStack.push(currentBlock = disableTracking ? null : []);
+}
+function closeBlock() {
+  blockStack.pop();
+  currentBlock = blockStack[blockStack.length - 1] || null;
+}
 
 // packages/myvue/runtime-core/src/componentProps.ts
 function initProps(instance, rawProps) {
@@ -1306,6 +1350,16 @@ function render(vnode, container) {
   return ensureRenderer().render(vnode, container);
 }
 
+// packages/myvue/compiler-core/src/runtimeHelpers.ts
+var TO_DISPLAY_STRING = /* @__PURE__ */ Symbol(`toDisplayString`);
+var CREATE_TEXT = /* @__PURE__ */ Symbol(`createTextVNode`);
+var CREATE_ELEMENT_VNODE = /* @__PURE__ */ Symbol(`createElementVNode`);
+var helperNameMap = {
+  [TO_DISPLAY_STRING]: `toDisplayString`,
+  [CREATE_TEXT]: `createTextVNode`,
+  [CREATE_ELEMENT_VNODE]: `createElementVNode`
+};
+
 // packages/myvue/compiler-core/src/ast.ts
 var Namespaces = /* @__PURE__ */ ((Namespaces2) => {
   Namespaces2[Namespaces2["HTML"] = 0] = "HTML";
@@ -1351,8 +1405,73 @@ var ElementTypes = /* @__PURE__ */ ((ElementTypes2) => {
   ElementTypes2[ElementTypes2["TEMPLATE"] = 3] = "TEMPLATE";
   return ElementTypes2;
 })(ElementTypes || {});
+var locStub = {
+  start: { line: 1, column: 1, offset: 0 },
+  end: { line: 1, column: 1, offset: 0 },
+  source: ""
+};
+function createCompoundExpression(children, loc = locStub) {
+  return {
+    type: 8 /* COMPOUND_EXPRESSION */,
+    loc,
+    children
+  };
+}
+function createCallExpression(callee, args = [], loc = locStub) {
+  return {
+    type: 14 /* JS_CALL_EXPRESSION */,
+    loc,
+    callee,
+    arguments: args
+  };
+}
+function createVNodeCall(context, tag, props, children, patchFlag, loc = locStub) {
+  if (context) {
+    context.helper(CREATE_ELEMENT_VNODE);
+  }
+  return {
+    type: 13 /* VNODE_CALL */,
+    tag,
+    props,
+    children,
+    patchFlag,
+    loc
+  };
+}
+function createObjectProperty(key, value) {
+  return {
+    type: 16 /* JS_PROPERTY */,
+    loc: locStub,
+    key: isString(key) ? createSimpleExpression(key, true) : key,
+    value
+  };
+}
+function createSimpleExpression(content, isStatic = false, loc = locStub, constType = 0 /* NOT_CONSTANT */) {
+  return {
+    type: 4 /* SIMPLE_EXPRESSION */,
+    loc,
+    content,
+    isStatic,
+    constType: isStatic ? 3 /* CAN_STRINGIFY */ : constType
+  };
+}
+function createObjectExpression(properties, loc = locStub) {
+  return {
+    type: 15 /* JS_OBJECT_EXPRESSION */,
+    loc,
+    properties
+  };
+}
 
 // packages/myvue/compiler-core/src/parse.ts
+function baseParse(template) {
+  const context = createParserContext(template);
+  const start = getCursor(context);
+  const children = parseChildren(context);
+  const root = createRoot(children, context.originalSource);
+  root.loc = getSelection(context, start);
+  return root;
+}
 function createParserContext(content) {
   return {
     line: 1,
@@ -1371,7 +1490,8 @@ function createRoot(children, source = "") {
   return {
     type: 0 /* ROOT */,
     source,
-    children
+    children,
+    loc: void 0
   };
 }
 function isEnd(context) {
@@ -1614,11 +1734,169 @@ function getSelection(context, start) {
     source: context.originalSource.slice(start.offset, end.offset)
   };
 }
-function baseParse(template) {
-  const context = createParserContext(template);
-  const children = parseChildren(context);
-  const root = createRoot(children);
-  return root;
+
+// packages/myvue/compiler-core/src/utils.ts
+function isText(node) {
+  return !!node && (node.type === 5 /* INTERPOLATION */ || node.type === 2 /* TEXT */);
+}
+
+// packages/myvue/compiler-core/src/transform.ts
+function transform(root) {
+  const context = createTransformContext(root);
+  traverseNode(root, context);
+  root.helpers = /* @__PURE__ */ new Set([...context.helpers.keys()]);
+  console.log(root);
+}
+function createTransformContext(root) {
+  const context = {
+    currentNode: root,
+    parent: null,
+    nodeTransforms: [transformElement, transformText, transformExpression],
+    helpers: /* @__PURE__ */ new Map(),
+    // 创建帮助映射表，记录调用方法次数
+    helper(name) {
+      const count = context.helpers.get(name) || 0;
+      context.helpers.set(name, count + 1);
+      return name;
+    },
+    removeHelper(name) {
+      const count = context.helpers.get(name);
+      if (count) {
+        const currentCount = count - 1;
+        if (!currentCount) {
+          context.helpers.delete(name);
+        } else {
+          context.helpers.set(name, currentCount);
+        }
+      }
+    }
+  };
+  return context;
+}
+function traverseNode(node, context) {
+  if (node === null) return;
+  context.currentNode = node;
+  const exitFns = [];
+  const { nodeTransforms } = context;
+  for (let i2 = 0; i2 < nodeTransforms.length; i2++) {
+    const onExit = nodeTransforms[i2](node, context);
+    if (onExit) {
+      if (isArray(onExit)) {
+        exitFns.push(...onExit);
+      } else {
+        exitFns.push(onExit);
+      }
+    }
+  }
+  switch (node.type) {
+    case 1 /* ELEMENT */:
+    case 0 /* ROOT */:
+      for (let i2 = 0; i2 < node.children.length; i2++) {
+        context.parent = node;
+        traverseNode(node.children[i2], context);
+      }
+      break;
+    case 5 /* INTERPOLATION */:
+      context.helper(TO_DISPLAY_STRING);
+  }
+  context.currentNode = node;
+  let i = exitFns.length;
+  while (i--) {
+    exitFns[i]();
+  }
+}
+function transformElement(node, context) {
+  if (node === null || node.type !== 1 /* ELEMENT */) return;
+  return function postTransformElement() {
+    let vnodeTag = `'${node.tag}'`;
+    let properties = [];
+    let props = node.props;
+    for (let i = 0; i < props.length; i++) {
+      properties.push({
+        key: props[i].name,
+        value: props[i].value?.content
+      });
+    }
+    const propsExpression = props.length > 0 ? createObjectExpression(properties) : void 0;
+    let vnodeChildren = void 0;
+    if (node.children.length === 1) {
+      const child = node.children[0];
+      vnodeChildren = child;
+    } else {
+      if (node.children.length > 0) {
+        vnodeChildren = node.children;
+      }
+    }
+    node.codegenNode = createVNodeCall(
+      context,
+      vnodeTag,
+      propsExpression,
+      vnodeChildren
+    );
+  };
+}
+function transformText(node, context) {
+  if (node === null || !(node.type === 1 /* ELEMENT */ || node.type === 0 /* ROOT */)) return;
+  return () => {
+    const children = node.children;
+    let currentContainer = void 0;
+    let hasText = false;
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i];
+      if (isText(child)) {
+        hasText = true;
+        for (let j = i + 1; j < children.length; j++) {
+          const next = children[j];
+          if (isText(next)) {
+            if (!currentContainer) {
+              currentContainer = children[i] = createCompoundExpression([child], child.loc);
+            }
+            currentContainer.children.push(` + `, next);
+            children.splice(j, 1);
+            j--;
+          } else {
+            currentContainer = void 0;
+            break;
+          }
+        }
+      }
+    }
+    if (hasText && children.length !== 1) {
+      for (let i = 0; i < children.length; i++) {
+        const child = children[i];
+        if (child === null) continue;
+        if (isText(child) || child.type === 8 /* COMPOUND_EXPRESSION */) {
+          const callArgs = [];
+          callArgs.push(child);
+          if (child.type !== 2 /* TEXT */) {
+            callArgs.push(1 /* TEXT */ + "");
+          }
+          children[i] = {
+            type: 12 /* TEXT_CALL */,
+            content: child,
+            loc: child.loc,
+            codegenNode: createCallExpression(context.helper(CREATE_TEXT), callArgs)
+            // 创建表达式调用
+          };
+        }
+      }
+    }
+  };
+}
+function transformExpression(node, context) {
+  if (node === null || node.type !== 5 /* INTERPOLATION */) return;
+  node.content = processExpression(node.content);
+}
+function processExpression(node) {
+  node.content = `_ctx.${node.content}`;
+  return node;
+}
+
+// packages/myvue/compiler-core/src/index.ts
+function compile(template) {
+  const ast = baseParse(template);
+  transform(ast);
+  return ast;
 }
 export {
   ConstantTypes,
@@ -1629,18 +1907,30 @@ export {
   Namespaces,
   NodeOpTypes,
   NodeTypes,
+  PatchFlagNames,
+  PatchFlags,
   ReactiveEffect,
   ShapeFlags,
   TestNodeTypes,
   Text,
   activeEffect,
   baseParse,
+  blockStack,
   cleanupDepEffect,
+  closeBlock,
+  compile,
   computed,
+  createCallExpression,
   createComponentInstance,
+  createCompoundExpression,
   createDep,
+  createObjectExpression,
+  createObjectProperty,
   createRenderer,
+  createSimpleExpression,
   createVNode,
+  createVNodeCall,
+  currentBlock,
   effect,
   getCurrentInstance,
   h,
@@ -1657,6 +1947,7 @@ export {
   isString,
   isSymbol,
   isVNode,
+  locStub,
   nodeOps,
   normalizeChildren,
   normalizeSlot,
@@ -1667,6 +1958,7 @@ export {
   onMounted,
   onUnmounted,
   onUpdated,
+  openBlock,
   patchProp,
   postCleanEffect,
   preCleanEffect,
