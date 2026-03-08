@@ -11,6 +11,11 @@ export const isPlainObject = (val: unknown): val is Record<string, unknown> =>
 export const hasOwn = (val: object, key: string | symbol): key is keyof typeof val =>
   Object.prototype.hasOwnProperty.call(val, key)
 
+export const toRawType = (value: unknown): string => {
+  // extract "RawType" from strings like "[object RawType]"
+  return Object.prototype.toString.call(value).slice(8, -1)
+}
+
 export const isOn = (key: string) =>
   key.charCodeAt(0) === 111 /* o */ &&
   key.charCodeAt(1) === 110 /* n */ &&

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Document</title>
+  </head>
+  <body>
+    <div class="count"></div>
+    <button class="btn-add">count + 1</button>
+
+    <script>
+      let count = 1
+
+      const div = document.querySelector('.count')
+      div.innerText = count
+
+      document.querySelector('.btn-add').addEventListener('click', () => {
+        count++ // 点击 button, count 会不断自增, 但很显然 div 的内容不会自动更新
+        console.log('count: ', count)
+      })
+    </script>
+  </body>
+</html>
