@@ -1,5 +1,6 @@
 export type ReactiveEffectOptions = {
   scheduler?: () => void
+  lazy?: boolean
 }
 
 export function effect<T>(fn: () => T, options?: ReactiveEffectOptions) {
@@ -9,8 +10,12 @@ export function effect<T>(fn: () => T, options?: ReactiveEffectOptions) {
   if (options) {
     Object.assign(_effect, options)
   }
-  _effect.run()
-  return _effect
+  if (!options || !options.lazy) {
+    _effect.run()
+  }
+  // _effect.run()
+  const runner = _effect.run.bind(_effect)
+  return runner
 }
 
 // 记录正在执行的 effect
@@ -18,22 +23,28 @@ export let activeEffect: ReactiveEffect | undefined
 
 export class ReactiveEffect<T = any> {
   deps: Dep[] = []
-  depsLength: number = 0
-  trackId: number = 0 // 记录该 effect 执行次数, 收集依赖时避免重复收集
+  depsLength = 0
+  trackId = 0 // 记录该 effect 执行次数, 收集依赖时避免重复收集
+  runnings = 0
+  dirty = true
+
   constructor(
     public fn: () => T,
     public scheduler?: () => void
   ) {}
 
   run() {
+    this.dirty = false
     let lastEffect = activeEffect
     try {
       activeEffect = this
       preCleanupEffect(this)
+      this.runnings++
       return this.fn()
     } finally {
       postCleanupEffect(this)
       activeEffect = lastEffect
+      this.runnings--
     }
   }
 }
@@ -103,8 +114,14 @@ export function trigger(target: object, key: string | symbol) {
 export function triggerEffects(dep: Dep) {
   const effects = dep.keys()
   for (const effect of effects) {
+    if (effect.dirty === false) {
+      effect.dirty = true
+    }
+
     if (effect.scheduler) {
-      effect.scheduler()
+      if (effect.runnings === 0) {
+        effect.scheduler()
+      }
     }
   }
 }

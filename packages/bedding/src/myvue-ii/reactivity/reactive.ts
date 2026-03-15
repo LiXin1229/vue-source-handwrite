@@ -1,5 +1,6 @@
 import { isObject } from '@myvue/shared'
 import { track, trigger } from './effect'
+import { isRef } from './ref'
 
 export type Target<T = any> = {
   ['__v_isReactive']?: true // 用于判断是否是 reactive 对象
@@ -22,18 +23,31 @@ export const baseHandlers: ProxyHandler<any> = {
     // 收集依赖
     track(target, key)
 
+    if (isRef(res)) {
+      return res.value
+    }
+
     // 嵌套对象/数组自动递归 reactive
     if (isObject(res)) {
       return reactive(res)
     }
+
     return res
   },
   set(target: any, key: string | symbol, value: any, receiver: any) {
-    const oldVal = (target as any)[key]
-    const res = Reflect.set(target, key, toRaw(value), receiver)
+    let oldValue = (target as any)[key]
+    // oldValue = toRaw(oldValue)
+    value = toRaw(value)
+
+    if (isRef(oldValue)) {
+      oldValue.value = value
+      return true // 必须 return，否则该属性会被覆盖为普通值
+    }
+
+    const res = Reflect.set(target, key, value, receiver)
 
     // 触发依赖
-    if (value !== oldVal) {
+    if (value !== oldValue) {
       trigger(target, key)
     }
     return res
@@ -75,4 +89,8 @@ export function isReactive<T>(value: T): boolean {
 export function toRaw<T>(observed: T): T {
   const raw = observed && (observed as Target<T>)['__v_raw']
   return raw ? toRaw(raw) : observed
+}
+
+export function toReactive<T>(value: T) {
+  return isObject(value) ? reactive(value) : value
 }
