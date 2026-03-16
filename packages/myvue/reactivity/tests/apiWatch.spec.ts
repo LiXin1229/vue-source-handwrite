@@ -90,6 +90,24 @@ describe('api: watch', () => {
     expect(dummy).toMatchObject([1, 0])
   })
 
+  // test('should not fire if watched getter result did not change', async () => {
+  //   const spy = vi.fn((newValue, oldValue) => {
+  //     console.log([newValue, oldValue])
+  //     // ;[newValue, oldValue]
+  //   })
+  //   const n = ref(0)
+  //   watch(() => n.value % 2, spy)
+
+  //   n.value++
+  //   await Promise.resolve()
+  //   expect(spy).toBeCalledTimes(1)
+
+  //   n.value += 2
+  //   await Promise.resolve()
+  //   // should not be called again because getter result did not change
+  //   expect(spy).toBeCalledTimes(1)
+  // })
+
   test('watching single source: computed ref', async () => {
     const count = ref(0)
     const plus = computed(() => count.value + 1)

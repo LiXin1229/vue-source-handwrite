@@ -95,6 +95,33 @@ describe('reactivity/ref', () => {
     expect(typeof ((c.value.b as unknown as number) + 1)).toBe('number')
   })
 
+  test('should trigger effect when array element is modified', () => {
+    const arr = ref([1, 2, 3])
+    let dummy: number[] = []
+    effect(() => {
+      dummy = arr.value.slice()
+    })
+    expect(dummy).toEqual([1, 2, 3])
+    arr.value[0] = 4
+    expect(dummy).toEqual([4, 2, 3])
+  })
+
+  test('should trigger effect when array element property is modified', () => {
+    const arr = ref([
+      {
+        id: 1,
+        name: 'test',
+      },
+    ])
+    let dummy: { id: number; name: string }[] = []
+    effect(() => {
+      dummy = arr.value.slice()
+    })
+    expect(dummy).toEqual([{ id: 1, name: 'test' }])
+    arr.value[0].name = 'updated'
+    expect(dummy).toEqual([{ id: 1, name: 'updated' }])
+  })
+
   // test('', () => {
   //   const num = ref(10)
 

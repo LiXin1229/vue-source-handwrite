@@ -38,13 +38,13 @@ export class ReactiveEffect<T = any> {
     let lastEffect = activeEffect
     try {
       activeEffect = this
-      preCleanupEffect(this)
       this.runnings++
+      preCleanupEffect(this)
       return this.fn()
     } finally {
       postCleanupEffect(this)
-      activeEffect = lastEffect
       this.runnings--
+      activeEffect = lastEffect
     }
   }
 }

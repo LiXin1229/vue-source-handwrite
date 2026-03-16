@@ -64,7 +64,7 @@ export function triggerRefValue<T>(ref: RefBase<T>) {
   }
 }
 
-export function isRef<T>(r: RefImpl<T> | unknown): r is RefImpl<T>
-export function isRef(r: any): r is RefImpl<any> {
+export function isRef<T = any>(r: Ref<T> | unknown): r is Ref<T>
+export function isRef(r: any): r is Ref<any> {
   return !!(r && r.__v_isRef === true)
 }
